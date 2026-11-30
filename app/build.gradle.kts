@@ -28,8 +28,8 @@ android {
 
         // versionCode: numero interno que DEBE subir en cada APK que instales
         // encima de otro. versionName: el que ves en Ajustes > Apps.
-        versionCode = 14
-        versionName = "1.2.1"
+        versionCode = 15
+        versionName = "1.3.0"
 
         // Nombre visible de la app (en el menu y en Accesibilidad). La version
         // de desarrollo lo cambia, ver buildTypes > debug.

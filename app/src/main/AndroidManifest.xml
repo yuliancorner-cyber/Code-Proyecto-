@@ -33,6 +33,10 @@
          que concederlo a mano en Ajustes > Acceso a No molestar. -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
 
+    <!-- Leer la conexion actual: solo para comprobar que el filtro de sitios
+         (DNS privado) sigue puesto. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <!-- Desde Android 11 una app no "ve" las demas apps instaladas salvo que
          declare cuales le interesan. Aqui: las que salen en el menu de apps,
          para poder listarlas y elegir las distractoras. -->
@@ -108,6 +112,22 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Administrador del dispositivo: mientras esta activo, Android no deja
+             desinstalar FocusZone. Sin politicas (ver res/xml/administrador.xml). -->
+        <receiver
+            android:name=".bloqueo.AdministradorDispositivo"
+            android:description="@string/admin_explicacion"
+            android:exported="true"
+            android:label="${nombreApp}"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/administrador" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
             </intent-filter>
         </receiver>
 

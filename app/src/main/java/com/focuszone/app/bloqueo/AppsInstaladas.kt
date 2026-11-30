@@ -2,6 +2,7 @@ package com.focuszone.app.bloqueo
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
@@ -20,7 +21,8 @@ object AppsInstaladas {
 
     /**
      * Apps de distraccion conocidas: salen primero en la lista con la etiqueta
-     * "Sugerida". No se marcan solas: decides tu.
+     * "Sugerida" (junto con todos los juegos, ver [esJuego]). No se marcan
+     * solas: decides tu.
      */
     private val SUGERIDAS = setOf(
         "com.instagram.android",
@@ -56,6 +58,11 @@ object AppsInstaladas {
         "com.android.emergency"
     )
 
+    /** true si la app se declara juego en la tienda (categoria "Juegos"). */
+    @Suppress("DEPRECATION") // FLAG_IS_GAME: la forma antigua de declararse juego
+    private fun esJuego(info: ApplicationInfo): Boolean =
+        info.category == ApplicationInfo.CATEGORY_GAME || (info.flags and ApplicationInfo.FLAG_IS_GAME) != 0
+
     /** FocusZone y FocusZone Dev (com.focuszone.app.debug) nunca se bloquean. */
     fun esFocusZone(paquete: String): Boolean = paquete.startsWith("com.focuszone.app")
 
@@ -83,7 +90,7 @@ object AppsInstaladas {
                     paquete = paquete,
                     nombre = info.loadLabel(pm).toString(),
                     icono = info.loadIcon(pm).toBitmap(96, 96).asImageBitmap(),
-                    sugerida = paquete in SUGERIDAS
+                    sugerida = paquete in SUGERIDAS || esJuego(info.activityInfo.applicationInfo)
                 )
             }
             // Primero las sugeridas, luego el resto en orden alfabetico.

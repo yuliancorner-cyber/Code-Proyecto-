@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -18,6 +19,7 @@ import android.widget.Toast
 import com.focuszone.app.MainActivity
 import com.focuszone.app.R
 import com.focuszone.app.logica.MotorSoloChats
+import com.focuszone.app.logica.ReglasAjustes
 import com.focuszone.app.logica.ReglasSubventanas
 import com.focuszone.app.logica.Subventana
 import com.focuszone.app.logica.VistaApp
@@ -84,6 +86,12 @@ class ServicioBloqueo : AccessibilityService() {
         /** Tras sacarte de una seccion, no volver a mirar en este rato (la app aun se esta cerrando). */
         private const val PAUSA_TRAS_BLOQUEO_MS = 2_500L
 
+        /** Tras sacarte de Ajustes, no volver a mirar en este rato (Android aun esta cerrandolo). */
+        private const val PAUSA_TRAS_BLOQUEO_AJUSTES_MS = 1_500L
+
+        /** Cuantos textos de arriba de la pantalla se usan para reconocer su titulo. */
+        private const val TEXTOS_TITULO = 2
+
         /** Tope de elementos a revisar por pantalla, para no gastar bateria. */
         private const val MAX_NODOS = 1_500
 
@@ -119,6 +127,14 @@ class ServicioBloqueo : AccessibilityService() {
     private var ultimoBloqueoSeccionMs = 0L
     private val motorSoloChats = MotorSoloChats()
 
+    // --- Proteccion de Ajustes ---
+    /** Estas dentro de una seccion permitida de Ajustes (Wi-Fi, Bluetooth...). */
+    private var zonaAjustes = false
+
+    /** Titulo que Android dio a la ultima ventana (suele ser el de la pantalla). */
+    private var tituloVentana: String? = null
+    private var ultimoBloqueoAjustesMs = 0L
+
     /** Tapa Instagram fuera de los chats (ver CortinaSoloChats). */
     private val cortina by lazy {
         CortinaSoloChats(
@@ -148,7 +164,14 @@ class ServicioBloqueo : AccessibilityService() {
 
     private val escaneo = Runnable {
         escaneoPendiente = false
-        sinCaerse { escanearSecciones() }
+        sinCaerse {
+            val paquete = paqueteActual
+            if (paquete != null && ReglasAjustes.vigila(paquete) && ProteccionTelefono.vigente(this)) {
+                revisarAjustes(paquete)
+            } else {
+                escanearSecciones()
+            }
+        }
     }
 
     private val irAInicio = Runnable {
@@ -186,6 +209,8 @@ class ServicioBloqueo : AccessibilityService() {
                 if (paquete != ReglasSubventanas.PAQUETE_INSTAGRAM) quitarCortina()
                 if (paquete != paqueteActual) claseActual = null
                 paqueteActual = paquete
+                if (!ReglasAjustes.esAjustes(paquete)) zonaAjustes = false
+                tituloVentana = event.text.joinToString(" ").takeIf { it.isNotBlank() }
                 // Los menus y dialogos tambien llegan aqui con clases como
                 // "android.widget.FrameLayout": esos no son una pantalla nueva.
                 val clase = event.className?.toString()
@@ -194,7 +219,9 @@ class ServicioBloqueo : AccessibilityService() {
             }
             // Algo cambio dentro de la pantalla (otra pestaña, se abrio un reel...).
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
-                if (paquete == paqueteActual && ReglasSubventanas.vigila(paquete)) programarEscaneo()
+                if (paquete != paqueteActual) return
+                val ajustes = ReglasAjustes.esAjustes(paquete) && ProteccionTelefono.vigente(this)
+                if (ajustes || ReglasSubventanas.vigila(paquete)) programarEscaneo()
             }
         }
     }
@@ -212,6 +239,9 @@ class ServicioBloqueo : AccessibilityService() {
     }
 
     private fun revisar(paquete: String) {
+        // Proteccion del telefono: Ajustes, desinstalar, VPN... (antes que nada,
+        // porque Ajustes nunca se bloquea como "app distractora").
+        if (ReglasAjustes.vigila(paquete) && ProteccionTelefono.vigente(this)) programarEscaneo()
         if (AppsInstaladas.protegida(paquete)) return
         if (AppsBloqueadas.contiene(this, paquete)) {
             aplicarReglas(paquete, seccion = null)
@@ -304,6 +334,81 @@ class ServicioBloqueo : AccessibilityService() {
         Diagnostico.anotar(describir(vista, seccion))
         if (seccion != null) aplicarReglas(paquete, seccion)
     }
+
+    // ---------------------------------------------------------------------
+    // Proteccion del telefono (Ajustes, desinstalar, VPN)
+    // ---------------------------------------------------------------------
+
+    private fun revisarAjustes(paquete: String) {
+        if (SystemClock.elapsedRealtime() - ultimoBloqueoAjustesMs < PAUSA_TRAS_BLOQUEO_AJUSTES_MS) return
+
+        var titulos = emptyList<String>()
+        var mencionaFocusZone = false
+        val raiz = rootInActiveWindow
+        if (raiz != null && raiz.packageName?.toString() == paquete) {
+            titulos = textosDeArriba(raiz)
+            mencionaFocusZone = raiz.findAccessibilityNodeInfosByText(nombreFocusZone()).isNotEmpty()
+        }
+        raiz?.let(::reciclar)
+
+        val resultado = ReglasAjustes.evaluar(
+            ReglasAjustes.Pantalla(paquete, claseActual, titulos, tituloVentana, mencionaFocusZone),
+            zonaAjustes
+        )
+        zonaAjustes = resultado.zonaPermitida
+        Diagnostico.anotar(
+            "Ajustes · ${claseActual?.substringAfterLast('.') ?: "?"} · " +
+                "títulos: ${titulos.joinToString()} · ventana: ${tituloVentana ?: "-"} · ${resultado.veredicto}"
+        )
+        when (resultado.veredicto) {
+            ReglasAjustes.Veredicto.PERMITIR -> Unit
+            ReglasAjustes.Veredicto.BLOQUEAR -> {
+                ultimoBloqueoAjustesMs = SystemClock.elapsedRealtime()
+                avisar(getString(R.string.ajustes_bloqueados))
+                performGlobalAction(GLOBAL_ACTION_HOME)
+            }
+            ReglasAjustes.Veredicto.BLOQUEAR_DESINSTALACION -> {
+                ultimoBloqueoAjustesMs = SystemClock.elapsedRealtime()
+                avisar(getString(R.string.desinstalar_bloqueado))
+                // "Atras" cancela el dialogo; luego al inicio y FocusZone encima.
+                performGlobalAction(GLOBAL_ACTION_BACK)
+                salirYMostrarFocusZone()
+            }
+        }
+    }
+
+    /**
+     * Los textos de mas arriba de la pantalla: en Ajustes, el primero suele ser
+     * el titulo ("Wi-Fi", "VPN"...). No se leen campos de texto.
+     */
+    private fun textosDeArriba(raiz: AccessibilityNodeInfo): List<String> {
+        val encontrados = mutableListOf<Pair<Rect, String>>()
+        val pendientes = ArrayDeque<AccessibilityNodeInfo>()
+        pendientes.addLast(raiz)
+        var revisados = 0
+        while (pendientes.isNotEmpty()) {
+            val nodo = pendientes.removeFirst()
+            if (revisados < MAX_NODOS) {
+                revisados++
+                val texto = nodo.text?.toString()?.trim()
+                if (!texto.isNullOrEmpty() && nodo.isVisibleToUser && !nodo.isEditable) {
+                    val borde = Rect()
+                    nodo.getBoundsInScreen(borde)
+                    encontrados += borde to texto.take(60)
+                }
+                for (i in 0 until nodo.childCount) {
+                    nodo.getChild(i)?.let { pendientes.addLast(it) }
+                }
+            }
+            if (nodo != raiz) reciclar(nodo)
+        }
+        return encontrados
+            .sortedWith(compareBy<Pair<Rect, String>>({ it.first.top }, { it.first.left }))
+            .take(TEXTOS_TITULO)
+            .map { it.second }
+    }
+
+    private fun nombreFocusZone(): String = applicationInfo.loadLabel(packageManager).toString()
 
     // ---------------------------------------------------------------------
     // Instagram "solo chats"

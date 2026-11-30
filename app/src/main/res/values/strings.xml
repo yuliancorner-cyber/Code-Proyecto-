@@ -173,4 +173,24 @@
     <string name="diagnostico_ver">Ver diagnóstico</string>
     <string name="diagnostico_ocultar">Ocultar diagnóstico</string>
     <string name="diagnostico_vacio">Aún nada: abre WhatsApp o Instagram con alguna sección marcada y vuelve aquí.</string>
+
+    <!-- Proteccion del telefono -->
+    <string name="proteccion_titulo">Protección del teléfono</string>
+    <string name="proteccion_ajustes_titulo">Bloquear Ajustes</string>
+    <string name="proteccion_ajustes_desc">Solo podrás entrar a Wi-Fi, Bluetooth, datos/SIM, sonido, pantalla y batería. Así nadie (ni tú en un mal momento) puede quitar el filtro, la VPN, apagar FocusZone o cambiar la hora. Necesita el servicio de accesibilidad activo.</string>
+    <string name="proteccion_pausar">Pausar %1$d min</string>
+    <string name="proteccion_pausada">⏸ Pausada · quedan %1$s</string>
+    <string name="proteccion_reanudar">Reanudar</string>
+    <string name="proteccion_desinstalar_titulo">Evitar que se desinstale</string>
+    <string name="proteccion_desinstalar_desc">Activa a FocusZone como «administrador del dispositivo»: mientras lo sea, Android no deja desinstalarla. Para desinstalarla, primero toca aquí «Permitir desinstalar» (con tu PIN).</string>
+    <string name="proteccion_permitir_desinstalar">Permitir desinstalar</string>
+    <string name="admin_explicacion">FocusZone lo usa solo para que no se pueda desinstalar en un momento de tentación. No puede bloquear tu pantalla, ni borrar tu teléfono, ni ver tus datos.</string>
+    <string name="admin_aviso_desactivar">Para quitar este permiso, hazlo desde FocusZone › ⚙ (con tu PIN).</string>
+    <string name="ajustes_bloqueados">Ajustes bloqueados por FocusZone</string>
+    <string name="desinstalar_bloqueado">FocusZone está protegida: no se puede desinstalar</string>
+    <string name="dns_titulo">Filtro de sitios +18 y juegos</string>
+    <string name="dns_activo">✓ Activo: %1$s</string>
+    <string name="dns_sin_configurar">Sin configurar</string>
+    <string name="dns_desc">Usa el «DNS privado» de Android con NextDNS (gratis). En Ajustes › Conexión y uso compartido › DNS privado › «Nombre de host del proveedor» › pega tu dirección de NextDNS (algo como abc123.dns.nextdns.io). Con «Bloquear Ajustes» activo ya no se puede quitar.</string>
+    <string name="dns_abrir_ajustes">Abrir Ajustes (3 min)</string>
 </resources>

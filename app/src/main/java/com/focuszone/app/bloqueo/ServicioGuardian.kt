@@ -40,10 +40,11 @@ class ServicioGuardian : Service() {
         private const val ID_NOTIF_GUARDIAN = 3
         private const val ID_NOTIF_AVISO = 4
 
-        /** true si hay apps o secciones marcadas: hay algo que proteger. */
+        /** true si hay apps o secciones marcadas, o la proteccion del telefono: hay algo que proteger. */
         fun hayAlgoQueProteger(context: Context): Boolean =
             AppsBloqueadas.observar(context).value.isNotEmpty() ||
-                SeccionesBloqueadas.actuales(context).isNotEmpty()
+                SeccionesBloqueadas.actuales(context).isNotEmpty() ||
+                ProteccionTelefono.activa(context)
 
         /**
          * Arranca el guardian si hay algo marcado. Seguro de llamar muchas veces.

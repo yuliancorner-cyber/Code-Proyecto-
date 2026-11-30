@@ -12,7 +12,7 @@ pierdes la recompensa. Al completar la sesión ganas créditos de "tiempo de pan
 
 ---
 
-## Estado actual: versión 1.2.1 (secciones + Instagram solo chats con cortina)
+## Estado actual: versión 1.3.0 (protección del teléfono + filtro de sitios)
 
 Se puede usar a diario: eliges una meta, dejas el celular boca abajo, corre el
 cronómetro, y si lo levantas antes de tiempo te avisa y pierdes la recompensa.
@@ -267,6 +267,54 @@ secciones › Ver diagnóstico** y haz una captura: muestra lo que FocusZone vio
 las pistas en `logica/ReglasSubventanas.kt`. Truco: desbloquea unos minutos con
 saldo antes de mirar, así puedes navegar sin que te saque.
 
+### Protección del teléfono (v1.3)
+
+En ⚙ › **Protección del teléfono** (la pantalla pide tu PIN, y esa es la salida):
+
+- **Bloquear Ajustes.** Solo se puede entrar a Wi-Fi, Bluetooth, datos/SIM,
+  sonido, pantalla y batería (y a las pantallas de dentro de ellas). Todo lo
+  demás te manda al inicio: VPN, DNS privado, accesibilidad, aplicaciones
+  (borrar datos, forzar detención), fecha y hora, opciones de desarrollador,
+  restablecer... También se bloquean la pantalla de Seguridad de Xiaomi (salvo
+  batería), la gestión de permisos, el diálogo para activar cualquier VPN nueva
+  y los ajustes de Chrome (donde se podría poner otro DNS). Los diálogos de
+  "¿Permitir cámara?" de las apps siguen funcionando. Botón **Pausar 15 min**
+  para cuando necesites algo. Cuando FocusZone misma te lleva a Ajustes (activar
+  accesibilidad, etc.) se abre un pase de 3 minutos.
+- **Evitar que se desinstale.** Activa a FocusZone como *administrador del
+  dispositivo* (sin ningún poder: no bloquea ni borra nada). Mientras lo sea,
+  Android no deja desinstalarla, ni con `adb`. Si aparece el diálogo de
+  desinstalar FocusZone, te saca y abre FocusZone. Para desinstalar: ⚙ ›
+  **Permitir desinstalar**. Las actualizaciones con `adb install -r` siguen
+  funcionando.
+- **Filtro de sitios +18 y juegos (DNS privado).** FocusZone no filtra: usa el
+  DNS privado de Android y comprueba que siga puesto. Configuración (una vez):
+  1. En el PC entra a **nextdns.io** y crea una cuenta gratis.
+  2. **Control parental** › Categorías: activa **Pornografía**, **Juegos en
+     línea** y, si quieres, **Apuestas**. Activa **SafeSearch** y el **modo
+     restringido de YouTube**. En *Sitios, apps y juegos* puedes añadir juegos
+     concretos (Roblox, Fortnite...).
+  3. En **Configuración** › *Bloquear omisión* (Block bypass methods): actívalo.
+  4. En **Configuración** copia tu dirección **DNS-over-TLS** (algo como
+     `abc123.dns.nextdns.io`).
+  5. En FocusZone › ⚙ › **Abrir Ajustes (3 min)** › Conexión y uso compartido ›
+     **DNS privado** › *Nombre de host del proveedor* › pega la dirección.
+  6. Vuelve a ⚙: debe decir **✓ Activo: abc123.dns.nextdns.io**.
+  El plan gratis cubre 300.000 consultas al mes (de sobra para un teléfono);
+  si se pasa, NextDNS sigue funcionando pero deja de filtrar hasta el mes
+  siguiente.
+
+Además, los **juegos instalados** salen como *Sugerida* en la lista de apps
+distractoras.
+
+**Límites honestos:** si Xiaomi detiene la accesibilidad, Ajustes queda libre
+hasta que la reactives (el aviso del guardián te lo dice). El *modo seguro* de
+Android también apaga la accesibilidad. Un navegador con su propio DNS (p. ej.
+Firefox con DNS sobre HTTPS) podría saltarse el filtro: lo más simple es marcar
+los demás navegadores como apps distractoras. Si una pantalla permitida se
+bloquea o al revés, ⚙ › **Ver diagnóstico** muestra qué vio FocusZone
+(*"Ajustes · clase · títulos · ventana · PERMITIR/BLOQUEAR"*).
+
 ### Ajustes del Xiaomi (si no los hiciste en la Fase 1)
 
 **Ajustes › Aplicaciones › Administrar aplicaciones › FocusZone:**
@@ -275,9 +323,9 @@ Sin esto, HyperOS puede cortar la sesión o apagar el servicio de bloqueo.
 
 ### Pruebas automáticas
 
-La lógica de sesión, saldo, estadísticas y secciones tiene 74 pruebas que corren en el PC sin celular. En Android
+La lógica de sesión, saldo, estadísticas y secciones tiene 90 pruebas que corren en el PC sin celular. En Android
 Studio: panel izquierdo › `app/java/com.focuszone.app (test)/logica` › clic
-derecho sobre la carpeta › **Run 'Tests in logica'**. Deben salir 74 en verde.
+derecho sobre la carpeta › **Run 'Tests in logica'**. Deben salir 90 en verde.
 
 ### Si la detección es demasiado sensible (o poco)
 
@@ -306,6 +354,7 @@ app/src/main/java/com/focuszone/app/
     ReglasGuardian.kt          Cuándo considerar caído el bloqueo y cuándo avisar
     ReglasSubventanas.kt       Reconoce Novedades (WhatsApp), Historias, Reels y chats (Instagram)
     MotorSoloChats.kt          "Solo chats": cuándo tapar Instagram y cómo volver a los chats
+    ReglasAjustes.kt           Qué pantallas de Ajustes se permiten con la protección
     EstadoSesion.kt            Los 6 estados posibles de una sesión
     DetectorPosicion.kt        Acelerómetro → "boca abajo y quieto"
     MotorSesion.kt             Máquina de estados: arranque, alerta, cancelación, meta
@@ -324,6 +373,9 @@ app/src/main/java/com/focuszone/app/
     SeccionesBloqueadas.kt     Secciones marcadas (Novedades, Historias, Reels)
     Diagnostico.kt             Lo último que el servicio vio en WhatsApp/Instagram
     CortinaSoloChats.kt        Pantalla que tapa Instagram fuera de los chats
+    ProteccionTelefono.kt      Protección de Ajustes: activa, pausa, pase de 3 min
+    AdministradorDispositivo.kt Administrador del dispositivo (no se puede desinstalar)
+    FiltroDns.kt               Comprueba que el DNS privado (filtro de sitios) siga puesto
     AppsInstaladas.kt          Lee las apps del menú; sugeridas y nunca-bloqueables
     ModoSilencio.kt            Activa/restaura No molestar sin pisar tu configuración
     PermisosBloqueo.kt         Comprueba y abre los ajustes de los permisos especiales
@@ -340,7 +392,8 @@ app/src/main/java/com/focuszone/app/
     PantallaSesion.kt          Candado, anillo y cronómetro
     PantallaAlerta.kt          "No se permite el celular" + cuenta atrás
     PantallaResultado.kt       Completada / cancelada
-    PantallaBloqueo.kt         Permisos + secciones + apps distractoras + clave + diagnóstico
+    PantallaBloqueo.kt         Permisos + protección + secciones + apps + clave + diagnóstico
+    SeccionProteccion.kt       Tarjeta "Protección del teléfono" (Ajustes, desinstalar, DNS)
     PantallaClave.kt           PIN con teclado propio: crear, pedir y cambiar la clave
     PantallaDesbloqueo.kt      "X está bloqueada · ¿Desbloquear 5/10/15 min?"
     PantallaEstadisticas.kt    Racha, éxito, gráfica de la semana, saldo e historial
@@ -383,6 +436,8 @@ Declarar un permiso **no** lo concede.
 | `WAKE_LOCK` | Que el sistema no duerma los sensores | Automático al instalar |
 | `VIBRATE` | Avisar si levantas el celular antes de tiempo | Automático al instalar |
 | `ACCESS_NOTIFICATION_POLICY` | Activar/quitar No molestar durante la sesión | **A mano**: Ajustes › Acceso a No molestar (botón en ⚙) |
+| `ACCESS_NETWORK_STATE` | Comprobar que el DNS privado (filtro de sitios) sigue puesto | Automático |
+| Administrador del dispositivo | Que no se pueda desinstalar FocusZone (sin ninguna política) | **A mano**: ⚙ › Evitar que se desinstale › Activar |
 | Servicio de accesibilidad | Detectar cuándo abres una app distractora | **A mano**: Ajustes › Accesibilidad (botón en ⚙) |
 
 Los sensores de movimiento (acelerómetro y giroscopio) **no necesitan permiso**: cualquier
