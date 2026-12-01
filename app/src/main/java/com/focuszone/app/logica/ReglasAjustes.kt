@@ -25,7 +25,10 @@ object ReglasAjustes {
         BLOQUEAR,
 
         /** Intentabas desinstalar FocusZone: te saca y abre FocusZone. */
-        BLOQUEAR_DESINSTALACION
+        BLOQUEAR_DESINSTALACION,
+
+        /** La pantalla aun no termino de cargar (sin textos): volver a mirar en un instante. */
+        ESPERAR
     }
 
     /**
@@ -35,13 +38,17 @@ object ReglasAjustes {
      *   el de la pantalla, a veces solo "Ajustes").
      * @param mencionaFocusZone la pantalla contiene el nombre "FocusZone"
      *   (solo se usa en el dialogo de desinstalar).
+     * @param todosLosTextos todos los textos visibles: si alguno es una opcion
+     *   peligrosa (p. ej. "DNS privado"), la pantalla se bloquea aunque su
+     *   titulo no se reconozca.
      */
     data class Pantalla(
         val paquete: String,
         val clase: String?,
         val titulos: List<String>,
         val tituloVentana: String? = null,
-        val mencionaFocusZone: Boolean = false
+        val mencionaFocusZone: Boolean = false,
+        val todosLosTextos: List<String> = emptyList()
     )
 
     /** El resultado y si a partir de ahora estas dentro de una seccion permitida. */
@@ -107,10 +114,17 @@ object ReglasAjustes {
         "copia de seguridad y restauración", "backup",
         "administradores de dispositivos", "apps de administración de dispositivos", "device admin apps",
         "conexión y uso compartido", "connection & sharing",
+        "más opciones de conectividad", "more connectivity options", "más conexiones", "more connections",
         "contraseñas y seguridad", "passwords & security",
         "privacidad", "privacy", "permisos", "permissions",
         "usuarios", "users", "segundo espacio", "second space"
     )
+
+    /**
+     * Opciones que, si aparecen en cualquier parte de una pantalla (no solo en
+     * el titulo), la hacen prohibida: ahi se cambia el filtro o se pone una VPN.
+     */
+    private val TEXTOS_DELATORES = setOf("dns privado", "private dns", "vpn")
 
     /** true si FocusZone debe mirar esta app mientras la proteccion este activa. */
     fun vigila(paquete: String): Boolean =
@@ -151,9 +165,12 @@ object ReglasAjustes {
         return when {
             esPrincipal -> Resultado(Veredicto.PERMITIR, zonaPermitida = false)
             titulos.any { it in TITULOS_PROHIBIDOS } -> bloquear()
+            pantalla.todosLosTextos.any { normalizar(it) in TEXTOS_DELATORES } -> bloquear()
             titulos.any { it in TITULOS_PERMITIDOS } || "wifi" in claseMin || "bluetooth" in claseMin ->
                 Resultado(Veredicto.PERMITIR, zonaPermitida = true)
             zona -> Resultado(Veredicto.PERMITIR, zonaPermitida = true)
+            // Sin ningun texto todavia: en vez de decidir a ciegas, mirar otra vez enseguida.
+            titulos.isEmpty() && pantalla.todosLosTextos.isEmpty() -> Resultado(Veredicto.ESPERAR, zona)
             else -> bloquear()
         }
     }

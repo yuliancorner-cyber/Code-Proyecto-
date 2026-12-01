@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.database.ContentObserver
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
@@ -86,11 +87,24 @@ class ServicioBloqueo : AccessibilityService() {
         /** Tras sacarte de una seccion, no volver a mirar en este rato (la app aun se esta cerrando). */
         private const val PAUSA_TRAS_BLOQUEO_MS = 2_500L
 
-        /** Tras sacarte de Ajustes, no volver a mirar en este rato (Android aun esta cerrandolo). */
-        private const val PAUSA_TRAS_BLOQUEO_AJUSTES_MS = 1_500L
+        /**
+         * Tras sacarte de Ajustes, esperar este rato antes de volver a mirar
+         * (Android aun esta cerrandolo). Corto, para que no de tiempo a tocar nada.
+         */
+        private const val PAUSA_TRAS_BLOQUEO_AJUSTES_MS = 500L
 
         /** Cuantos textos de arriba de la pantalla se usan para reconocer su titulo. */
         private const val TEXTOS_TITULO = 2
+
+        /**
+         * En Ajustes hay que reaccionar casi al instante (no da tiempo a tocar
+         * nada): se mira la pantalla en cuanto aparece y tras cada cambio.
+         */
+        private const val RETRASO_ESCANEO_AJUSTES_MS = 50L
+
+        /** Pantalla de Ajustes aun sin cargar: reintentos antes de bloquearla por si acaso. */
+        private const val ESPERA_AJUSTES_MS = 100L
+        private const val MAX_ESPERAS_AJUSTES = 10
 
         /** Tope de elementos a revisar por pantalla, para no gastar bateria. */
         private const val MAX_NODOS = 1_500
@@ -134,6 +148,10 @@ class ServicioBloqueo : AccessibilityService() {
     /** Titulo que Android dio a la ultima ventana (suele ser el de la pantalla). */
     private var tituloVentana: String? = null
     private var ultimoBloqueoAjustesMs = 0L
+    private var esperasAjustes = 0
+
+    /** Si alguien cambia el DNS privado, lo devuelve al filtro (ver FiltroDns). */
+    private var vigilanteDns: ContentObserver? = null
 
     /** Tapa Instagram fuera de los chats (ver CortinaSoloChats). */
     private val cortina by lazy {
@@ -195,6 +213,8 @@ class ServicioBloqueo : AccessibilityService() {
         _funcionando.value = true
         // Si el guardian no estaba corriendo (p. ej. tras un reinicio), lo arranca.
         ServicioGuardian.iniciar(this)
+        vigilanteDns = FiltroDns.vigilarCambios(this, manejador)
+        FiltroDns.restaurarSiHaceFalta(this)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -221,7 +241,11 @@ class ServicioBloqueo : AccessibilityService() {
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
                 if (paquete != paqueteActual) return
                 val ajustes = ReglasAjustes.esAjustes(paquete) && ProteccionTelefono.vigente(this)
-                if (ajustes || ReglasSubventanas.vigila(paquete)) programarEscaneo()
+                if (ajustes) {
+                    programarEscaneo(RETRASO_ESCANEO_AJUSTES_MS)
+                } else if (ReglasSubventanas.vigila(paquete)) {
+                    programarEscaneo()
+                }
             }
         }
     }
@@ -241,7 +265,16 @@ class ServicioBloqueo : AccessibilityService() {
     private fun revisar(paquete: String) {
         // Proteccion del telefono: Ajustes, desinstalar, VPN... (antes que nada,
         // porque Ajustes nunca se bloquea como "app distractora").
-        if (ReglasAjustes.vigila(paquete) && ProteccionTelefono.vigente(this)) programarEscaneo()
+        if (ReglasAjustes.vigila(paquete) && ProteccionTelefono.vigente(this)) {
+            // Al instante: adelanta cualquier revision que estuviera esperando.
+            manejador.removeCallbacks(escaneo)
+            escaneoPendiente = false
+            esperasAjustes = 0
+            programarEscaneo(0L)
+        } else if (ReglasAjustes.vigila(paquete) && ProteccionTelefono.activa(this)) {
+            // En pausa: al salir de Ajustes se comprueba el filtro (por si acabo la pausa).
+            FiltroDns.restaurarSiHaceFalta(this)
+        }
         if (AppsInstaladas.protegida(paquete)) return
         if (AppsBloqueadas.contiene(this, paquete)) {
             aplicarReglas(paquete, seccion = null)
@@ -340,19 +373,27 @@ class ServicioBloqueo : AccessibilityService() {
     // ---------------------------------------------------------------------
 
     private fun revisarAjustes(paquete: String) {
-        if (SystemClock.elapsedRealtime() - ultimoBloqueoAjustesMs < PAUSA_TRAS_BLOQUEO_AJUSTES_MS) return
+        val desdeBloqueo = SystemClock.elapsedRealtime() - ultimoBloqueoAjustesMs
+        if (desdeBloqueo < PAUSA_TRAS_BLOQUEO_AJUSTES_MS) {
+            // No se salta la revision: se aplaza hasta que acabe la pausa.
+            programarEscaneo(PAUSA_TRAS_BLOQUEO_AJUSTES_MS - desdeBloqueo)
+            return
+        }
 
         var titulos = emptyList<String>()
+        var todos = emptyList<String>()
         var mencionaFocusZone = false
         val raiz = rootInActiveWindow
         if (raiz != null && raiz.packageName?.toString() == paquete) {
-            titulos = textosDeArriba(raiz)
+            val textos = textosOrdenados(raiz)
+            titulos = textos.take(TEXTOS_TITULO)
+            todos = textos
             mencionaFocusZone = raiz.findAccessibilityNodeInfosByText(nombreFocusZone()).isNotEmpty()
         }
         raiz?.let(::reciclar)
 
         val resultado = ReglasAjustes.evaluar(
-            ReglasAjustes.Pantalla(paquete, claseActual, titulos, tituloVentana, mencionaFocusZone),
+            ReglasAjustes.Pantalla(paquete, claseActual, titulos, tituloVentana, mencionaFocusZone, todos),
             zonaAjustes
         )
         zonaAjustes = resultado.zonaPermitida
@@ -360,8 +401,21 @@ class ServicioBloqueo : AccessibilityService() {
             "Ajustes · ${claseActual?.substringAfterLast('.') ?: "?"} · " +
                 "títulos: ${titulos.joinToString()} · ventana: ${tituloVentana ?: "-"} · ${resultado.veredicto}"
         )
+        if (resultado.veredicto != ReglasAjustes.Veredicto.ESPERAR) esperasAjustes = 0
         when (resultado.veredicto) {
             ReglasAjustes.Veredicto.PERMITIR -> Unit
+            ReglasAjustes.Veredicto.ESPERAR -> {
+                esperasAjustes++
+                if (esperasAjustes <= MAX_ESPERAS_AJUSTES) {
+                    programarEscaneo(ESPERA_AJUSTES_MS)
+                } else {
+                    // Nunca cargo nada reconocible: mejor fuera, por si acaso.
+                    esperasAjustes = 0
+                    ultimoBloqueoAjustesMs = SystemClock.elapsedRealtime()
+                    avisar(getString(R.string.ajustes_bloqueados))
+                    performGlobalAction(GLOBAL_ACTION_HOME)
+                }
+            }
             ReglasAjustes.Veredicto.BLOQUEAR -> {
                 ultimoBloqueoAjustesMs = SystemClock.elapsedRealtime()
                 avisar(getString(R.string.ajustes_bloqueados))
@@ -378,10 +432,10 @@ class ServicioBloqueo : AccessibilityService() {
     }
 
     /**
-     * Los textos de mas arriba de la pantalla: en Ajustes, el primero suele ser
-     * el titulo ("Wi-Fi", "VPN"...). No se leen campos de texto.
+     * Los textos visibles de la pantalla, de arriba a abajo: en Ajustes, el
+     * primero suele ser el titulo ("Wi-Fi", "VPN"...). No se leen campos de texto.
      */
-    private fun textosDeArriba(raiz: AccessibilityNodeInfo): List<String> {
+    private fun textosOrdenados(raiz: AccessibilityNodeInfo): List<String> {
         val encontrados = mutableListOf<Pair<Rect, String>>()
         val pendientes = ArrayDeque<AccessibilityNodeInfo>()
         pendientes.addLast(raiz)
@@ -404,7 +458,6 @@ class ServicioBloqueo : AccessibilityService() {
         }
         return encontrados
             .sortedWith(compareBy<Pair<Rect, String>>({ it.first.top }, { it.first.left }))
-            .take(TEXTOS_TITULO)
             .map { it.second }
     }
 
@@ -626,6 +679,8 @@ class ServicioBloqueo : AccessibilityService() {
 
     override fun onDestroy() {
         _funcionando.value = false
+        vigilanteDns?.let { contentResolver.unregisterContentObserver(it) }
+        vigilanteDns = null
         quitarCortina()
         manejador.removeCallbacksAndMessages(null)
         super.onDestroy()

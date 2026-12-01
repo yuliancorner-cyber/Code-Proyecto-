@@ -57,9 +57,12 @@ fun SeccionProteccion() {
     // Estos dos se cambian fuera de la app (en pantallas de Android): se releen al volver.
     var adminActivo by remember { mutableStateOf(AdministradorDispositivo.activo(context)) }
     var servidorDns by remember { mutableStateOf(FiltroDns.servidorActual(context)) }
+    var dnsFijado by remember { mutableStateOf(FiltroDns.fijado(context)) }
+    var puedeRestaurar by remember { mutableStateOf(FiltroDns.puedeRestaurar(context)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         adminActivo = AdministradorDispositivo.activo(context)
         servidorDns = FiltroDns.servidorActual(context)
+        puedeRestaurar = FiltroDns.puedeRestaurar(context)
     }
 
     // Cuenta atras de la pausa.
@@ -172,6 +175,38 @@ fun SeccionProteccion() {
             Button(onClick = { FiltroDns.abrirAjustes(context) }, shape = RoundedCornerShape(12.dp)) {
                 Text(stringResource(R.string.dns_abrir_ajustes))
             }
+
+            // Filtro "fijado": si alguien cambia el DNS, FocusZone lo devuelve a este.
+            val fijado = dnsFijado
+            if (fijado != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.dns_fijado, fijado),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colores.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = {
+                        FiltroDns.fijar(context, null)
+                        dnsFijado = null
+                    }) {
+                        Text(stringResource(R.string.dns_quitar_fijado))
+                    }
+                }
+            }
+            if (servidor != null && !servidor.equals(fijado, ignoreCase = true)) {
+                TextButton(onClick = {
+                    FiltroDns.fijar(context, servidor)
+                    dnsFijado = servidor
+                }) {
+                    Text(stringResource(R.string.dns_fijar, servidor))
+                }
+            }
+            Text(
+                stringResource(if (puedeRestaurar) R.string.dns_restaurar_activo else R.string.dns_restaurar_inactivo),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (puedeRestaurar) colores.primary else colores.onSurface.copy(alpha = 0.7f)
+            )
         }
     }
 }

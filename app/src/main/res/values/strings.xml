@@ -191,6 +191,11 @@
     <string name="dns_titulo">Filtro de sitios +18 y juegos</string>
     <string name="dns_activo">✓ Activo: %1$s</string>
     <string name="dns_sin_configurar">Sin configurar</string>
-    <string name="dns_desc">Usa el «DNS privado» de Android con NextDNS (gratis). En Ajustes › Conexión y uso compartido › DNS privado › «Nombre de host del proveedor» › pega tu dirección de NextDNS (algo como abc123.dns.nextdns.io). Con «Bloquear Ajustes» activo ya no se puede quitar.</string>
+    <string name="dns_desc">Usa el «DNS privado» de Android con NextDNS (gratis). En Ajustes › Más opciones de conectividad (o «Conexión y uso compartido») › DNS privado › «Nombre de host del proveedor» › pega tu dirección de NextDNS (algo como abc123.dns.nextdns.io). Con «Bloquear Ajustes» activo ya no se puede quitar.</string>
     <string name="dns_abrir_ajustes">Abrir Ajustes (3 min)</string>
+    <string name="dns_fijado">🔒 Filtro fijado: %1$s</string>
+    <string name="dns_quitar_fijado">Quitar</string>
+    <string name="dns_fijar">Fijar %1$s como filtro</string>
+    <string name="dns_restaurar_activo">✓ Restauración automática: si alguien cambia el DNS, FocusZone lo vuelve a poner al instante.</string>
+    <string name="dns_restaurar_inactivo">Restauración automática desactivada. Para activarla (una vez), con el teléfono conectado al PC: adb shell pm grant com.focuszone.app android.permission.WRITE_SECURE_SETTINGS</string>
 </resources>

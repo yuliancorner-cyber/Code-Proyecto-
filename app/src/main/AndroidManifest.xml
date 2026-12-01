@@ -37,6 +37,13 @@
          (DNS privado) sigue puesto. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Devolver el DNS privado (el filtro) a su sitio si alguien lo cambia.
+         Android no lo concede con un dialogo: se da UNA vez desde el PC con
+         adb shell pm grant com.focuszone.app android.permission.WRITE_SECURE_SETTINGS -->
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+
     <!-- Desde Android 11 una app no "ve" las demas apps instaladas salvo que
          declare cuales le interesan. Aqui: las que salen en el menu de apps,
          para poder listarlas y elegir las distractoras. -->

@@ -12,7 +12,7 @@ pierdes la recompensa. Al completar la sesión ganas créditos de "tiempo de pan
 
 ---
 
-## Estado actual: versión 1.3.0 (protección del teléfono + filtro de sitios)
+## Estado actual: versión 1.3.1 (protección del teléfono + filtro de sitios)
 
 Se puede usar a diario: eliges una meta, dejas el celular boca abajo, corre el
 cronómetro, y si lo levantas antes de tiempo te avisa y pierdes la recompensa.
@@ -272,8 +272,10 @@ saldo antes de mirar, así puedes navegar sin que te saque.
 En ⚙ › **Protección del teléfono** (la pantalla pide tu PIN, y esa es la salida):
 
 - **Bloquear Ajustes.** Solo se puede entrar a Wi-Fi, Bluetooth, datos/SIM,
-  sonido, pantalla y batería (y a las pantallas de dentro de ellas). Todo lo
-  demás te manda al inicio: VPN, DNS privado, accesibilidad, aplicaciones
+  sonido, pantalla y batería (y a las pantallas de dentro de ellas). Se revisa
+  al instante cada pantalla que se abre. Cualquier pantalla que muestre
+  "DNS privado" o "VPN" se cierra aunque su título no se reconozca. Todo lo
+  demás te manda al inicio: Más opciones de conectividad, VPN, DNS privado, accesibilidad, aplicaciones
   (borrar datos, forzar detención), fecha y hora, opciones de desarrollador,
   restablecer... También se bloquean la pantalla de Seguridad de Xiaomi (salvo
   batería), la gestión de permisos, el diálogo para activar cualquier VPN nueva
@@ -297,9 +299,22 @@ En ⚙ › **Protección del teléfono** (la pantalla pide tu PIN, y esa es la s
   3. En **Configuración** › *Bloquear omisión* (Block bypass methods): actívalo.
   4. En **Configuración** copia tu dirección **DNS-over-TLS** (algo como
      `abc123.dns.nextdns.io`).
-  5. En FocusZone › ⚙ › **Abrir Ajustes (3 min)** › Conexión y uso compartido ›
+  5. En FocusZone › ⚙ › **Abrir Ajustes (3 min)** › *Más opciones de
+     conectividad* (en otras versiones *Conexión y uso compartido*) ›
      **DNS privado** › *Nombre de host del proveedor* › pega la dirección.
-  6. Vuelve a ⚙: debe decir **✓ Activo: abc123.dns.nextdns.io**.
+  6. Vuelve a ⚙: debe decir **✓ Activo: abc123.dns.nextdns.io**. Toca **Fijar
+     … como filtro** (al activar "Bloquear Ajustes" se fija solo si no había
+     ninguno).
+  7. **Restauración automática (v1.3.1, muy recomendada):** si alguien logra
+     cambiar el DNS, FocusZone lo vuelve a poner al instante. Necesita un permiso
+     que se da una sola vez desde el PC. En Xiaomi, antes activa en *Opciones de
+     desarrollador* › **Depuración USB (ajustes de seguridad)** (pide la cuenta
+     Xiaomi; con "Bloquear Ajustes" activo, pausa primero). Luego, con el
+     teléfono conectado, en la Terminal de Android Studio:
+     ```
+     & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" shell pm grant com.focuszone.app android.permission.WRITE_SECURE_SETTINGS
+     ```
+     En ⚙ debe decir **✓ Restauración automática**.
   El plan gratis cubre 300.000 consultas al mes (de sobra para un teléfono);
   si se pasa, NextDNS sigue funcionando pero deja de filtrar hasta el mes
   siguiente.
@@ -323,9 +338,9 @@ Sin esto, HyperOS puede cortar la sesión o apagar el servicio de bloqueo.
 
 ### Pruebas automáticas
 
-La lógica de sesión, saldo, estadísticas y secciones tiene 90 pruebas que corren en el PC sin celular. En Android
+La lógica de sesión, saldo, estadísticas y secciones tiene 97 pruebas que corren en el PC sin celular. En Android
 Studio: panel izquierdo › `app/java/com.focuszone.app (test)/logica` › clic
-derecho sobre la carpeta › **Run 'Tests in logica'**. Deben salir 90 en verde.
+derecho sobre la carpeta › **Run 'Tests in logica'**. Deben salir 97 en verde.
 
 ### Si la detección es demasiado sensible (o poco)
 
@@ -355,6 +370,7 @@ app/src/main/java/com/focuszone/app/
     ReglasSubventanas.kt       Reconoce Novedades (WhatsApp), Historias, Reels y chats (Instagram)
     MotorSoloChats.kt          "Solo chats": cuándo tapar Instagram y cómo volver a los chats
     ReglasAjustes.kt           Qué pantallas de Ajustes se permiten con la protección
+    ReglasDns.kt               Cuándo devolver el DNS privado al filtro fijado
     EstadoSesion.kt            Los 6 estados posibles de una sesión
     DetectorPosicion.kt        Acelerómetro → "boca abajo y quieto"
     MotorSesion.kt             Máquina de estados: arranque, alerta, cancelación, meta
@@ -375,7 +391,7 @@ app/src/main/java/com/focuszone/app/
     CortinaSoloChats.kt        Pantalla que tapa Instagram fuera de los chats
     ProteccionTelefono.kt      Protección de Ajustes: activa, pausa, pase de 3 min
     AdministradorDispositivo.kt Administrador del dispositivo (no se puede desinstalar)
-    FiltroDns.kt               Comprueba que el DNS privado (filtro de sitios) siga puesto
+    FiltroDns.kt               DNS privado (filtro de sitios): estado, filtro fijado y restauración
     AppsInstaladas.kt          Lee las apps del menú; sugeridas y nunca-bloqueables
     ModoSilencio.kt            Activa/restaura No molestar sin pisar tu configuración
     PermisosBloqueo.kt         Comprueba y abre los ajustes de los permisos especiales
@@ -437,6 +453,7 @@ Declarar un permiso **no** lo concede.
 | `VIBRATE` | Avisar si levantas el celular antes de tiempo | Automático al instalar |
 | `ACCESS_NOTIFICATION_POLICY` | Activar/quitar No molestar durante la sesión | **A mano**: Ajustes › Acceso a No molestar (botón en ⚙) |
 | `ACCESS_NETWORK_STATE` | Comprobar que el DNS privado (filtro de sitios) sigue puesto | Automático |
+| `WRITE_SECURE_SETTINGS` | Devolver el DNS privado al filtro si alguien lo cambia | **Una vez desde el PC** con `adb shell pm grant` (ver Protección del teléfono) |
 | Administrador del dispositivo | Que no se pueda desinstalar FocusZone (sin ninguna política) | **A mano**: ⚙ › Evitar que se desinstale › Activar |
 | Servicio de accesibilidad | Detectar cuándo abres una app distractora | **A mano**: Ajustes › Accesibilidad (botón en ⚙) |
 

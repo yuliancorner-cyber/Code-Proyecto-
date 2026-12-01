@@ -106,6 +106,8 @@ class ServicioGuardian : Service() {
     }
 
     private fun revisar() {
+        // Por si el DNS privado (filtro de sitios) cambio mientras el bloqueo estaba caido.
+        FiltroDns.restaurarSiHaceFalta(this)
         val estado = ReglasGuardian.estado(
             hayAppsMarcadas = hayAlgoQueProteger(this),
             accesibilidadActivada = PermisosBloqueo.accesibilidadActiva(this),

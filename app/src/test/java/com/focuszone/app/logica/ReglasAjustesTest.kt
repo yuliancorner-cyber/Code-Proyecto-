@@ -125,4 +125,34 @@ class ReglasAjustesTest {
         val wifi = Pantalla("com.android.settings", "com.android.settings.SubSettings", emptyList(), tituloVentana = "Wi-Fi")
         assertEquals(Veredicto.PERMITIR, veredicto(wifi))
     }
+
+    @Test
+    fun masOpcionesDeConectividadSeBloquea() {
+        val p = ajustes("com.android.settings.SubSettings", "Más opciones de conectividad")
+        assertEquals(Veredicto.BLOQUEAR, veredicto(p, zona = true))
+    }
+
+    @Test
+    fun pantallaConDnsPrivadoEnCualquierParteSeBloquea() {
+        // Titulo desconocido pero con la opcion "DNS privado" dentro, aunque vengas de Wi-Fi.
+        val p = Pantalla(
+            "com.android.settings", "com.android.settings.SubSettings", listOf("Otras"),
+            todosLosTextos = listOf("Otras", "Impresión", "DNS privado", "Automático")
+        )
+        assertEquals(Veredicto.BLOQUEAR, veredicto(p, zona = true))
+    }
+
+    @Test
+    fun laListaPrincipalPuedeMencionarVpnSinBloquearse() {
+        val p = Pantalla(
+            "com.android.settings", "com.android.settings.MainSettings", listOf("Ajustes"),
+            todosLosTextos = listOf("Ajustes", "Wi-Fi", "VPN")
+        )
+        assertEquals(Veredicto.PERMITIR, veredicto(p))
+    }
+
+    @Test
+    fun pantallaSinCargarEspera() {
+        assertEquals(Veredicto.ESPERAR, veredicto(Pantalla("com.android.settings", null, emptyList())))
+    }
 }

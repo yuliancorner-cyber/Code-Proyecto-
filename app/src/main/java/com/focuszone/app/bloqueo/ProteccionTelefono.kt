@@ -46,6 +46,10 @@ object ProteccionTelefono {
         act.value = valor
         pausa.value = 0L
         preferencias(context).edit().putBoolean(CLAVE_ACTIVA, valor).putLong(CLAVE_PAUSA, 0L).apply()
+        // Al activarla, el DNS que este puesto queda como filtro si aun no habia ninguno.
+        if (valor && FiltroDns.fijado(context) == null) {
+            FiltroDns.servidorActual(context)?.let { FiltroDns.fijar(context, it) }
+        }
         ServicioGuardian.actualizar(context)
     }
 
@@ -53,7 +57,11 @@ object ProteccionTelefono {
         guardarPausa(context, System.currentTimeMillis() + minutos * 60_000L)
     }
 
-    fun reanudar(context: Context) = guardarPausa(context, 0L)
+    fun reanudar(context: Context) {
+        guardarPausa(context, 0L)
+        // Si durante la pausa se cambio el filtro de sitios, vuelve a su sitio ya.
+        FiltroDns.restaurarSiHaceFalta(context)
+    }
 
     /** FocusZone va a abrir Ajustes ella misma: deja pasar unos minutos. */
     fun permitirAjustesUnRato(context: Context) {
