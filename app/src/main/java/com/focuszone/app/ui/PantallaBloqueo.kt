@@ -169,6 +169,9 @@ fun PantallaBloqueo(onVolver: () -> Unit, onCambiarClave: () -> Unit) {
                 )
             }
 
+            item { TituloSeccion(stringResource(R.string.condiciones_titulo)) }
+            item { SeccionCondiciones() }
+
             item { TituloSeccion(stringResource(R.string.proteccion_titulo)) }
             item { SeccionProteccion() }
 

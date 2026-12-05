@@ -92,6 +92,7 @@ class ServicioGuardian : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Obligatorio en los primeros segundos tras startForegroundService().
         entrarEnPrimerPlano()
+        UbicacionBloqueo.registrarSiHaceFalta(this)
         manejador.removeCallbacks(revision)
         manejador.postDelayed(revision, ReglasGuardian.INTERVALO_REVISION_MS)
         // STICKY: si el sistema lo mata, Android lo vuelve a arrancar en cuanto puede.
@@ -108,6 +109,8 @@ class ServicioGuardian : Service() {
     private fun revisar() {
         // Por si el DNS privado (filtro de sitios) cambio mientras el bloqueo estaba caido.
         FiltroDns.restaurarSiHaceFalta(this)
+        // Las geocercas de las reglas de lugar se borran al apagar la ubicacion: re-registrarlas.
+        UbicacionBloqueo.registrarSiHaceFalta(this)
         val estado = ReglasGuardian.estado(
             hayAppsMarcadas = hayAlgoQueProteger(this),
             accesibilidadActivada = PermisosBloqueo.accesibilidadActiva(this),

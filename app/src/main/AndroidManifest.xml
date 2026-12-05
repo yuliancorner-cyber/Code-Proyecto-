@@ -37,6 +37,13 @@
          (DNS privado) sigue puesto. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Ubicacion: solo para las reglas de "lugar" (bloquear en la biblioteca,
+         por ejemplo). Precisa para las geocercas, y "todo el tiempo" para que
+         funcionen con FocusZone cerrada. Nunca se guarda tu recorrido. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+
     <!-- Devolver el DNS privado (el filtro) a su sitio si alguien lo cambia.
          Android no lo concede con un dialogo: se da UNA vez desde el PC con
          adb shell pm grant com.focuszone.app android.permission.WRITE_SECURE_SETTINGS -->
@@ -121,6 +128,11 @@
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
             </intent-filter>
         </receiver>
+
+        <!-- Recibe "entraste/saliste" de los lugares de tus reglas (geocercas). -->
+        <receiver
+            android:name=".bloqueo.ReceptorGeocerca"
+            android:exported="false" />
 
         <!-- Administrador del dispositivo: mientras esta activo, Android no deja
              desinstalar FocusZone. Sin politicas (ver res/xml/administrador.xml). -->

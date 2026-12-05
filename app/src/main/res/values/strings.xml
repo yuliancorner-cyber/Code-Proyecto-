@@ -198,4 +198,44 @@
     <string name="dns_fijar">Fijar %1$s como filtro</string>
     <string name="dns_restaurar_activo">✓ Restauración automática: si alguien cambia el DNS, FocusZone lo vuelve a poner al instante.</string>
     <string name="dns_restaurar_inactivo">Restauración automática desactivada. Para activarla (una vez), con el teléfono conectado al PC: adb shell pm grant com.focuszone.app android.permission.WRITE_SECURE_SETTINGS</string>
+
+    <!-- Cuándo bloquear: horario y lugar (v1.4) -->
+    <string name="condiciones_titulo">Cuándo bloquear (horario y lugar)</string>
+    <string name="condiciones_desc">Sin reglas, el bloqueo de apps y secciones funciona siempre. Con reglas, solo cuando se cumple alguna; fuera de ellas quedan libres sin gastar saldo. Las sesiones de estudio bloquean siempre y la protección del teléfono no cambia.</string>
+    <string name="condiciones_ahora_siempre">Ahora: sin reglas, el bloqueo funciona siempre</string>
+    <string name="condiciones_ahora_bloqueo">Ahora: se cumple una regla · bloqueo activo</string>
+    <string name="condiciones_ahora_libre">Ahora: ninguna regla se cumple · apps y secciones libres</string>
+    <string name="condiciones_agregar">Añadir regla</string>
+    <string name="condiciones_nueva">Nueva regla</string>
+    <string name="condiciones_editar">Editar regla</string>
+    <string name="condiciones_nombre">Nombre</string>
+    <string name="condiciones_nombre_ejemplo">Ej.: Biblioteca por la mañana</string>
+    <string name="condiciones_nombre_defecto">Regla</string>
+    <string name="condiciones_con_horario">Horario</string>
+    <string name="condiciones_desde">Desde</string>
+    <string name="condiciones_hasta">hasta</string>
+    <string name="condiciones_todo_el_dia">Misma hora de inicio y fin: todo el día.</string>
+    <string name="condiciones_todo_el_dia_corto">todo el día</string>
+    <string name="condiciones_cruza_medianoche">Termina al día siguiente (cruza la medianoche).</string>
+    <string name="condiciones_con_lugar">Lugar</string>
+    <string name="condiciones_lugar_ayuda">Ve al lugar (biblioteca, universidad…) y toca el botón: se guarda tu posición actual como centro.</string>
+    <string name="condiciones_usar_ubicacion">Usar mi ubicación actual</string>
+    <string name="condiciones_cambiar_ubicacion">Cambiar por mi ubicación actual</string>
+    <string name="condiciones_buscando">Buscando tu ubicación…</string>
+    <string name="condiciones_error_ubicacion">No se pudo leer la ubicación. Activa la ubicación del teléfono y da el permiso.</string>
+    <string name="condiciones_lugar_guardado">✓ Centro: %1$s</string>
+    <string name="condiciones_radio">Radio: %1$d m</string>
+    <string name="condiciones_ambos">Con horario y lugar, bloquea solo si se cumplen los dos a la vez.</string>
+    <string name="condiciones_guardar">Guardar</string>
+    <string name="condiciones_eliminar">Eliminar</string>
+    <string name="condiciones_falta_permiso">Para los lugares, FocusZone necesita la ubicación «Permitir todo el tiempo». Sin ella no sabe dónde estás y bloquea como si estuvieras dentro.</string>
+    <string name="condiciones_dar_permiso">Dar permiso de ubicación</string>
+    <string name="dias_letras">LMXJVSD</string>
+    <string name="dias_todos">Todos los días</string>
+    <string name="dias_lunes_a_viernes">Lunes a viernes</string>
+    <string name="dias_fin_de_semana">Fin de semana</string>
+    <string name="lugar_dentro">estás dentro</string>
+    <string name="lugar_fuera">estás fuera</string>
+    <string name="lugar_desconocido">sin datos (cuenta como dentro)</string>
+    <string name="inicio_bloqueo_libre">Fuera de horario/lugar: apps y secciones libres</string>
 </resources>

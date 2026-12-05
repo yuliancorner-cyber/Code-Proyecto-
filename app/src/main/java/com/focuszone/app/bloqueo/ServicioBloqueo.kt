@@ -46,9 +46,11 @@ import kotlinx.coroutines.flow.asStateFlow
  *
  * Reglas, cuando abres una app de tu lista o una seccion marcada:
  *  1. Hay una sesion de estudio en marcha -> bloqueada siempre (vuelves a la sesion).
- *  2. Tienes una ventana de desbloqueo abierta -> se permite, y se programa
+ *  2. Tienes reglas de horario/lugar y ahora no se cumple ninguna -> libre
+ *     (se vuelve a mirar cada rato, por si empieza el horario o llegas al lugar).
+ *  3. Tienes una ventana de desbloqueo abierta -> se permite, y se programa
  *     una revision para cuando la ventana se acabe.
- *  3. Si no -> bloqueada; FocusZone te ofrece gastar saldo para desbloquear.
+ *  4. Si no -> bloqueada; FocusZone te ofrece gastar saldo para desbloquear.
  */
 class ServicioBloqueo : AccessibilityService() {
 
@@ -105,6 +107,12 @@ class ServicioBloqueo : AccessibilityService() {
         /** Pantalla de Ajustes aun sin cargar: reintentos antes de bloquearla por si acaso. */
         private const val ESPERA_AJUSTES_MS = 100L
         private const val MAX_ESPERAS_AJUSTES = 10
+
+        /**
+         * Fuera de horario/lugar, mientras sigas en una app bloqueada, se
+         * vuelve a mirar cada este rato (por si empieza el horario o llegas).
+         */
+        private const val REVISION_CONDICIONES_MS = 30_000L
 
         /** Tope de elementos a revisar por pantalla, para no gastar bateria. */
         private const val MAX_NODOS = 1_500
@@ -176,6 +184,12 @@ class ServicioBloqueo : AccessibilityService() {
 
     /** Al acabarse la ventana de desbloqueo: si sigues en una app bloqueada, te saca. */
     private val revisarAlExpirar = Runnable {
+        val paquete = paqueteActual ?: return@Runnable
+        sinCaerse { revisar(paquete) }
+    }
+
+    /** Fuera de horario/lugar: vuelve a mirar por si ya toca bloquear. */
+    private val revisarCondiciones = Runnable {
         val paquete = paqueteActual ?: return@Runnable
         sinCaerse { revisar(paquete) }
     }
@@ -288,10 +302,21 @@ class ServicioBloqueo : AccessibilityService() {
     private fun aplicarReglas(paquete: String, seccion: Subventana?) {
         when {
             SesionActual.bloqueoActivo -> bloquearPorSesion(paquete, seccion)
+            !CondicionesBloqueo.bloqueoVigente(this) -> esperarCondiciones()
             Desbloqueo.activo(this) -> programarRevision()
             else -> bloquearPorSaldo(paquete, seccion)
         }
     }
+
+    /** Libre por horario/lugar: se vuelve a mirar en un rato mientras sigas aqui. */
+    private fun esperarCondiciones() {
+        manejador.removeCallbacks(revisarCondiciones)
+        manejador.postDelayed(revisarCondiciones, REVISION_CONDICIONES_MS)
+    }
+
+    /** true si ahora, por sesion o por horario/lugar, toca bloquear. */
+    private fun bloqueoVigente(): Boolean =
+        SesionActual.bloqueoActivo || CondicionesBloqueo.bloqueoVigente(this)
 
     private fun bloquearPorSesion(paquete: String, seccion: Subventana?) {
         val texto = if (seccion == null) {
@@ -348,6 +373,12 @@ class ServicioBloqueo : AccessibilityService() {
         val activas = SeccionesBloqueadas.actuales(this).intersect(ReglasSubventanas.de(paquete))
         if (activas.isEmpty()) {
             quitarCortina()
+            return
+        }
+        // Fuera de horario/lugar: nada que vigilar por ahora (ni cortina).
+        if (!bloqueoVigente()) {
+            quitarCortina()
+            esperarCondiciones()
             return
         }
         // "Solo chats" incluye Reels e Historias: va por su cuenta.

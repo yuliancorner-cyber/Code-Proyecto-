@@ -12,7 +12,7 @@ pierdes la recompensa. Al completar la sesión ganas créditos de "tiempo de pan
 
 ---
 
-## Estado actual: versión 1.3.1 (protección del teléfono + filtro de sitios)
+## Estado actual: versión 1.4.0 (bloqueo por horario y lugar)
 
 Se puede usar a diario: eliges una meta, dejas el celular boca abajo, corre el
 cronómetro, y si lo levantas antes de tiempo te avisa y pierdes la recompensa.
@@ -24,6 +24,10 @@ Desde la v1.1 también se pueden bloquear **secciones** sin bloquear la app
 entera: la pestaña **Novedades de WhatsApp** (estados y canales) y las
 **Historias** y **Reels de Instagram**. Desde la v1.2, además, **Instagram: solo
 chats**. Ver *"Bloqueo de secciones"* más abajo.
+
+Desde la v1.4 el bloqueo de apps y secciones puede depender de un **horario**
+y/o un **lugar** (p. ej. "lunes a viernes de 8 a 12 en la biblioteca"). Ver
+*"Cuándo bloquear"* más abajo.
 
 ### Hoja de ruta
 
@@ -267,6 +271,33 @@ secciones › Ver diagnóstico** y haz una captura: muestra lo que FocusZone vio
 las pistas en `logica/ReglasSubventanas.kt`. Truco: desbloquea unos minutos con
 saldo antes de mirar, así puedes navegar sin que te saque.
 
+### Cuándo bloquear: horario y lugar (v1.4)
+
+En ⚙ › **Cuándo bloquear** (con PIN) se crean **reglas**. Cada regla tiene un
+horario (días + desde/hasta), un lugar (tu ubicación + un radio de 100 a 500 m)
+o los dos.
+
+- **Sin reglas** (o todas apagadas): todo como antes, el bloqueo funciona siempre.
+- **Con reglas:** las apps y secciones marcadas se bloquean solo cuando se
+  cumple **alguna** regla. Fuera de ellas quedan libres, sin gastar saldo. En la
+  pantalla de inicio verás *"Fuera de horario/lugar: apps y secciones libres"*.
+- Una regla con horario **y** lugar exige las dos cosas a la vez.
+- Un horario como 22:00–06:00 cruza la medianoche; misma hora de inicio y fin =
+  todo el día.
+- Las **sesiones de estudio bloquean siempre**, y la **protección del teléfono**
+  (Ajustes, desinstalar, DNS) no depende de las reglas.
+
+**Lugar.** Ve al sitio y en la regla toca **Usar mi ubicación actual**.
+FocusZone usa *geocercas* de Google (un círculo virtual: Android avisa al entrar
+o salir, gastando muy poca batería). Necesita la ubicación **"Permitir todo el
+tiempo"**; la tarjeta te lleva a darla. Junto a cada lugar se ve *estás dentro /
+estás fuera / sin datos*. **Sin datos cuenta como dentro** (bloquea): si no,
+apagar la ubicación sería una salida. Tras reiniciar el celular o encender la
+ubicación, el estado puede tardar unos minutos en aparecer.
+
+Al empezar un horario o llegar al lugar, si ya estás dentro de una app
+bloqueada, FocusZone te saca en menos de 30 segundos.
+
 ### Protección del teléfono (v1.3)
 
 En ⚙ › **Protección del teléfono** (la pantalla pide tu PIN, y esa es la salida):
@@ -338,9 +369,9 @@ Sin esto, HyperOS puede cortar la sesión o apagar el servicio de bloqueo.
 
 ### Pruebas automáticas
 
-La lógica de sesión, saldo, estadísticas y secciones tiene 97 pruebas que corren en el PC sin celular. En Android
+La lógica de sesión, saldo, estadísticas y secciones tiene 109 pruebas que corren en el PC sin celular. En Android
 Studio: panel izquierdo › `app/java/com.focuszone.app (test)/logica` › clic
-derecho sobre la carpeta › **Run 'Tests in logica'**. Deben salir 97 en verde.
+derecho sobre la carpeta › **Run 'Tests in logica'**. Deben salir 109 en verde.
 
 ### Si la detección es demasiado sensible (o poco)
 
@@ -371,6 +402,7 @@ app/src/main/java/com/focuszone/app/
     MotorSoloChats.kt          "Solo chats": cuándo tapar Instagram y cómo volver a los chats
     ReglasAjustes.kt           Qué pantallas de Ajustes se permiten con la protección
     ReglasDns.kt               Cuándo devolver el DNS privado al filtro fijado
+    ReglasCondiciones.kt       Reglas de horario/lugar: ¿toca bloquear ahora?
     EstadoSesion.kt            Los 6 estados posibles de una sesión
     DetectorPosicion.kt        Acelerómetro → "boca abajo y quieto"
     MotorSesion.kt             Máquina de estados: arranque, alerta, cancelación, meta
@@ -392,6 +424,8 @@ app/src/main/java/com/focuszone/app/
     ProteccionTelefono.kt      Protección de Ajustes: activa, pausa, pase de 3 min
     AdministradorDispositivo.kt Administrador del dispositivo (no se puede desinstalar)
     FiltroDns.kt               DNS privado (filtro de sitios): estado, filtro fijado y restauración
+    CondicionesBloqueo.kt      Guarda las reglas de horario/lugar y si estás dentro de cada lugar
+    UbicacionBloqueo.kt        Geocercas de Google (entrar/salir de un lugar) + su receptor
     AppsInstaladas.kt          Lee las apps del menú; sugeridas y nunca-bloqueables
     ModoSilencio.kt            Activa/restaura No molestar sin pisar tu configuración
     PermisosBloqueo.kt         Comprueba y abre los ajustes de los permisos especiales
@@ -410,6 +444,7 @@ app/src/main/java/com/focuszone/app/
     PantallaResultado.kt       Completada / cancelada
     PantallaBloqueo.kt         Permisos + protección + secciones + apps + clave + diagnóstico
     SeccionProteccion.kt       Tarjeta "Protección del teléfono" (Ajustes, desinstalar, DNS)
+    SeccionCondiciones.kt      Tarjeta "Cuándo bloquear" (reglas de horario y lugar)
     PantallaClave.kt           PIN con teclado propio: crear, pedir y cambiar la clave
     PantallaDesbloqueo.kt      "X está bloqueada · ¿Desbloquear 5/10/15 min?"
     PantallaEstadisticas.kt    Racha, éxito, gráfica de la semana, saldo e historial
@@ -453,6 +488,8 @@ Declarar un permiso **no** lo concede.
 | `VIBRATE` | Avisar si levantas el celular antes de tiempo | Automático al instalar |
 | `ACCESS_NOTIFICATION_POLICY` | Activar/quitar No molestar durante la sesión | **A mano**: Ajustes › Acceso a No molestar (botón en ⚙) |
 | `ACCESS_NETWORK_STATE` | Comprobar que el DNS privado (filtro de sitios) sigue puesto | Automático |
+| `ACCESS_FINE_LOCATION` (+`COARSE`) | Saber si estás en el lugar de una regla (solo si creas reglas con lugar) | Diálogo dentro de la app |
+| `ACCESS_BACKGROUND_LOCATION` | Que las geocercas funcionen con FocusZone cerrada | **A mano**: "Permitir todo el tiempo" (botón en ⚙ › Cuándo bloquear) |
 | `WRITE_SECURE_SETTINGS` | Devolver el DNS privado al filtro si alguien lo cambia | **Una vez desde el PC** con `adb shell pm grant` (ver Protección del teléfono) |
 | Administrador del dispositivo | Que no se pueda desinstalar FocusZone (sin ninguna política) | **A mano**: ⚙ › Evitar que se desinstale › Activar |
 | Servicio de accesibilidad | Detectar cuándo abres una app distractora | **A mano**: Ajustes › Accesibilidad (botón en ⚙) |
