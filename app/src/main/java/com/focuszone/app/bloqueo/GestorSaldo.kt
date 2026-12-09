@@ -3,10 +3,13 @@ package com.focuszone.app.bloqueo
 import android.content.Context
 import com.focuszone.app.datos.BaseDatos
 import com.focuszone.app.datos.DesbloqueoRegistro
+import com.focuszone.app.logica.ReglasDormir
 import com.focuszone.app.logica.ReglasSaldo
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import java.time.Instant
+import java.time.ZoneId
 
 /**
  * Calcula el saldo del dia y gasta minutos.
@@ -14,13 +17,20 @@ import kotlinx.coroutines.flow.first
  */
 object GestorSaldo {
 
-    /** Saldo que se actualiza solo: baja al gastar y sube al completar una sesion. */
+    /**
+     * Saldo que se actualiza solo: baja al gastar y sube al completar una
+     * sesion o al cobrar el premio de la noche (modo dormir).
+     */
     fun saldoDesde(context: Context, inicioDelDiaMillis: Long): Flow<Int> {
         val bd = BaseDatos.obtener(context)
+        val dia = Instant.ofEpochMilli(inicioDelDiaMillis).atZone(ZoneId.systemDefault()).toLocalDate()
         return combine(
             bd.sesionDao().creditosDesde(inicioDelDiaMillis),
-            bd.desbloqueoDao().minutosGastadosDesde(inicioDelDiaMillis)
-        ) { ganados, gastados -> ReglasSaldo.saldo(ganados, gastados) }
+            bd.desbloqueoDao().minutosGastadosDesde(inicioDelDiaMillis),
+            ModoDormir.observarHistorial(context)
+        ) { ganados, gastados, noches ->
+            ReglasSaldo.saldo(ganados + ReglasDormir.premioDelDia(noches, dia), gastados)
+        }
     }
 
     /**

@@ -470,16 +470,16 @@ private fun SelectorDias(dias: Set<DayOfWeek>, onAlternar: (DayOfWeek) -> Unit) 
 
 /** Boton con la hora ("08:00"); al tocarlo abre el reloj de Android para elegirla. */
 @Composable
-private fun BotonHora(minutos: Int, onElegir: (Int) -> Unit) {
+internal fun BotonHora(minutos: Int, habilitado: Boolean = true, onElegir: (Int) -> Unit) {
     val context = LocalContext.current
-    OutlinedButton(onClick = {
+    OutlinedButton(enabled = habilitado, onClick = {
         TimePickerDialog(context, { _, h, m -> onElegir(h * 60 + m) }, minutos / 60, minutos % 60, true).show()
     }) {
         Text(textoHora(minutos))
     }
 }
 
-private fun textoHora(minutos: Int): String = String.format(Locale.US, "%02d:%02d", minutos / 60, minutos % 60)
+internal fun textoHora(minutos: Int): String = String.format(Locale.US, "%02d:%02d", minutos / 60, minutos % 60)
 
 @Composable
 private fun textoFranja(h: Horario): String =

@@ -60,7 +60,7 @@ object AppsInstaladas {
 
     /** true si la app se declara juego en la tienda (categoria "Juegos"). */
     @Suppress("DEPRECATION") // FLAG_IS_GAME: la forma antigua de declararse juego
-    private fun esJuego(info: ApplicationInfo): Boolean =
+    fun esJuego(info: ApplicationInfo): Boolean =
         info.category == ApplicationInfo.CATEGORY_GAME || (info.flags and ApplicationInfo.FLAG_IS_GAME) != 0
 
     /** FocusZone y FocusZone Dev (com.focuszone.app.debug) nunca se bloquean. */

@@ -40,11 +40,12 @@ class ServicioGuardian : Service() {
         private const val ID_NOTIF_GUARDIAN = 3
         private const val ID_NOTIF_AVISO = 4
 
-        /** true si hay apps o secciones marcadas, o la proteccion del telefono: hay algo que proteger. */
+        /** true si hay apps o secciones marcadas, la proteccion del telefono o el modo dormir: hay algo que proteger. */
         fun hayAlgoQueProteger(context: Context): Boolean =
             AppsBloqueadas.observar(context).value.isNotEmpty() ||
                 SeccionesBloqueadas.actuales(context).isNotEmpty() ||
-                ProteccionTelefono.activa(context)
+                ProteccionTelefono.activa(context) ||
+                ModoDormir.activo(context)
 
         /**
          * Arranca el guardian si hay algo marcado. Seguro de llamar muchas veces.
@@ -111,6 +112,8 @@ class ServicioGuardian : Service() {
         FiltroDns.restaurarSiHaceFalta(this)
         // Las geocercas de las reglas de lugar se borran al apagar la ubicacion: re-registrarlas.
         UbicacionBloqueo.registrarSiHaceFalta(this)
+        // Modo dormir: avisos, gris, No molestar, premio de la noche.
+        RevisorDormir.revisar(this)
         val estado = ReglasGuardian.estado(
             hayAppsMarcadas = hayAlgoQueProteger(this),
             accesibilidadActivada = PermisosBloqueo.accesibilidadActiva(this),

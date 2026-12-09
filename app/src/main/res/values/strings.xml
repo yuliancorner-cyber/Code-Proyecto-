@@ -238,4 +238,41 @@
     <string name="lugar_fuera">estás fuera</string>
     <string name="lugar_desconocido">sin datos (cuenta como dentro)</string>
     <string name="inicio_bloqueo_libre">Fuera de horario/lugar: apps y secciones libres</string>
+
+    <!-- Modo dormir (v1.5) -->
+    <string name="dormir_titulo">Modo dormir</string>
+    <string name="dormir_interruptor">Bloqueo absoluto de noche</string>
+    <string name="dormir_desc">De la hora de dormir a la de despertar el teléfono queda bloqueado: abrir cualquier app no permitida bloquea la pantalla. Llamadas, alarmas y emergencias siempre funcionan. Sin salida: ni PIN ni saldo.</string>
+    <string name="dormir_estado_libre">Ahora: libre</string>
+    <string name="dormir_estado_transicion">Ahora: transición · el modo dormir empieza a las %1$s</string>
+    <string name="dormir_estado_noche">Ahora: noche · bloqueado hasta las %1$s</string>
+    <string name="dormir_estado_manana">Ahora: mañana sin redes hasta las %1$s</string>
+    <string name="dormir_semana">Noches de domingo a jueves</string>
+    <string name="dormir_finde">Noches de viernes y sábado</string>
+    <string name="dormir_hora_dormir">Dormir</string>
+    <string name="dormir_hora_despertar">Despertar</string>
+    <string name="dormir_fases">30 min antes: avisos, pantalla en gris y redes/juegos bloqueados. Al despertar: 1 hora más sin redes ni juegos. Dejarlo cargando y boca abajo al acostarte y no intentar usarlo te da hasta 20 min de saldo para el día siguiente.</string>
+    <string name="dormir_permitidas_desc">Además del reloj, el teléfono, los contactos y el inicio, puedes permitir algunas apps de noche (p. ej. ruido blanco o música).</string>
+    <string name="dormir_permitidas_boton">Apps permitidas de noche (%1$d)</string>
+    <string name="dormir_permitidas_titulo">Permitidas de noche</string>
+    <string name="dormir_no_editable">El modo dormir no se puede cambiar durante la noche ni en las 2 horas antes de que empiece.</string>
+    <string name="dormir_sin_gris">Pantalla en gris: necesita el permiso de restauración del DNS (adb pm grant … WRITE_SECURE_SETTINGS). Sin él, todo lo demás funciona igual.</string>
+    <string name="dormir_sin_no_molestar">No molestar de noche: activa el permiso «No molestar» arriba.</string>
+    <string name="dormir_config_cerrada">⚙ está cerrada durante el modo dormir.</string>
+    <string name="dormir_redes_bloqueadas">Modo dormir: %1$s bloqueada hasta las %2$s</string>
+    <string name="dormir_aviso_titulo">En %1$d min empieza el modo dormir</string>
+    <string name="dormir_aviso_texto">A las %1$s se bloquea el teléfono hasta las %2$s. Redes y juegos ya están cerrados. Déjalo cargando y boca abajo lejos de la cama: +10 min.</string>
+    <string name="dormir_resumen_titulo">Buenos días · +%1$d min de saldo</string>
+    <string name="dormir_resumen_texto">Noche de %1$s h.</string>
+    <string name="dormir_resumen_intentos">Intentos de usarlo: %1$d</string>
+    <string name="dormir_resumen_cargando">Lo dejaste cargando boca abajo ✓</string>
+    <string name="dormir_resumen_caido">El bloqueo estuvo detenido: sin premio de noche limpia</string>
+    <string name="canal_dormir">Modo dormir</string>
+    <string name="inicio_dormir_transicion">🌙 A las %1$s empieza el modo dormir · redes cerradas</string>
+    <string name="inicio_dormir_noche">🌙 Modo dormir hasta las %1$s</string>
+    <string name="inicio_dormir_manana">☀️ Mañana sin redes hasta las %1$s</string>
+    <string name="est_noches_titulo">Últimas noches (modo dormir)</string>
+    <string name="est_noches_detalle">✓ = noche limpia · 🔌 = cargando boca abajo</string>
+    <string name="est_noche_fila">%1$d intentos · %2$s+%3$d min</string>
+    <string name="listo">Listo</string>
 </resources>

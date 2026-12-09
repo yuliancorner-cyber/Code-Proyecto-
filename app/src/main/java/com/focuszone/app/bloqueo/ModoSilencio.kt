@@ -46,6 +46,36 @@ object ModoSilencio {
         prefs.edit().putBoolean(CLAVE_ACTIVADO_POR_APP, false).apply()
     }
 
+    // --- Modo dormir -----------------------------------------------------------
+    // De noche se usa "solo prioridad" (no "solo alarmas"): asi siguen sonando
+    // las llamadas que tengas permitidas en No molestar (favoritos, repetidas)
+    // ademas de las alarmas. Marca propia, para no mezclarse con la sesion.
+
+    private const val CLAVE_NOCHE = "no_molestar_noche_por_focuszone"
+
+    fun activarNoche(context: Context) {
+        val prefs = preferencias(context)
+        if (prefs.getBoolean(CLAVE_NOCHE, false)) return
+        val gestor = context.getSystemService(NotificationManager::class.java)
+        if (!gestor.isNotificationPolicyAccessGranted) return
+        if (gestor.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL) return
+        gestor.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+        prefs.edit().putBoolean(CLAVE_NOCHE, true).apply()
+    }
+
+    fun restaurarNoche(context: Context) {
+        val prefs = preferencias(context)
+        if (!prefs.getBoolean(CLAVE_NOCHE, false)) return
+        val gestor = context.getSystemService(NotificationManager::class.java)
+        // Solo si sigue como lo dejamos (si lo cambiaste tu, no se toca).
+        if (gestor.isNotificationPolicyAccessGranted &&
+            gestor.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_PRIORITY
+        ) {
+            gestor.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+        }
+        prefs.edit().putBoolean(CLAVE_NOCHE, false).apply()
+    }
+
     private fun preferencias(context: Context) =
         context.applicationContext.getSharedPreferences(ARCHIVO, Context.MODE_PRIVATE)
 }

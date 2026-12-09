@@ -35,10 +35,13 @@ object ProteccionTelefono {
 
     fun activa(context: Context): Boolean = flujos(context).first.value
 
-    /** true si ahora mismo hay que vigilar Ajustes (activa y sin pausa). */
+    /**
+     * true si ahora mismo hay que vigilar Ajustes: activa y sin pausa, o
+     * durante el modo dormir (entonces no hay pausa ni interruptor que valga).
+     */
     fun vigente(context: Context, ahoraMillis: Long = System.currentTimeMillis()): Boolean {
         val (act, pausa) = flujos(context)
-        return act.value && ahoraMillis >= pausa.value
+        return (act.value && ahoraMillis >= pausa.value) || ModoDormir.configuracionBloqueada(context)
     }
 
     fun activar(context: Context, valor: Boolean) {

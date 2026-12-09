@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.app.KeyguardManager
 import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
@@ -20,6 +21,7 @@ import android.widget.Toast
 import com.focuszone.app.MainActivity
 import com.focuszone.app.R
 import com.focuszone.app.logica.MotorSoloChats
+import com.focuszone.app.logica.ReglasDormir
 import com.focuszone.app.logica.ReglasAjustes
 import com.focuszone.app.logica.ReglasSubventanas
 import com.focuszone.app.logica.Subventana
@@ -43,6 +45,10 @@ import kotlinx.coroutines.flow.asStateFlow
  *    la estructura de la pantalla (nombres internos de los elementos y cual
  *    pestaña esta seleccionada) para saber si estas en Reels, Historias o
  *    Novedades. Nunca el texto de los mensajes ni lo que escribes.
+ *
+ * Modo dormir (ver ReglasDormir), antes que todo lo demas:
+ *  - De noche: cualquier app no permitida -> al inicio y pantalla bloqueada.
+ *  - En la transicion y por la mañana: redes, juegos y tus apps, cerradas sin saldo.
  *
  * Reglas, cuando abres una app de tu lista o una seccion marcada:
  *  1. Hay una sesion de estudio en marcha -> bloqueada siempre (vuelves a la sesion).
@@ -113,6 +119,15 @@ class ServicioBloqueo : AccessibilityService() {
          * vuelve a mirar cada este rato (por si empieza el horario o llegas).
          */
         private const val REVISION_CONDICIONES_MS = 30_000L
+
+        /**
+         * Con el modo dormir encendido, cada este rato se mira la app en
+         * pantalla aunque no cambie (por si empieza la noche con ella abierta).
+         */
+        private const val REVISION_DORMIR_MS = 30_000L
+
+        /** Entre "ir al inicio" y bloquear la pantalla: asi al desbloquear apareces en el inicio. */
+        private const val RETRASO_BLOQUEO_PANTALLA_MS = 300L
 
         /** Tope de elementos a revisar por pantalla, para no gastar bateria. */
         private const val MAX_NODOS = 1_500
@@ -194,6 +209,27 @@ class ServicioBloqueo : AccessibilityService() {
         sinCaerse { revisar(paquete) }
     }
 
+    /** Modo dormir: revision periodica de la app en pantalla. */
+    private val vigilanciaDormir = object : Runnable {
+        override fun run() {
+            sinCaerse {
+                val paquete = paqueteActual
+                if (paquete != null && ModoDormir.activo(this@ServicioBloqueo) &&
+                    ModoDormir.fase(this@ServicioBloqueo) != ReglasDormir.Fase.LIBRE
+                ) {
+                    revisar(paquete)
+                }
+            }
+            manejador.postDelayed(this, REVISION_DORMIR_MS)
+        }
+    }
+
+    private val bloquearPantalla = Runnable {
+        sinCaerse {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+        }
+    }
+
     private val escaneo = Runnable {
         escaneoPendiente = false
         sinCaerse {
@@ -229,6 +265,8 @@ class ServicioBloqueo : AccessibilityService() {
         ServicioGuardian.iniciar(this)
         vigilanteDns = FiltroDns.vigilarCambios(this, manejador)
         FiltroDns.restaurarSiHaceFalta(this)
+        manejador.removeCallbacks(vigilanciaDormir)
+        manejador.postDelayed(vigilanciaDormir, REVISION_DORMIR_MS)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -277,6 +315,16 @@ class ServicioBloqueo : AccessibilityService() {
     }
 
     private fun revisar(paquete: String) {
+        // Modo dormir: manda sobre todo lo demas.
+        val (fase, noche) = ModoDormir.estado(this)
+        if (fase == ReglasDormir.Fase.NOCHE && noche != null) {
+            if (!ModoDormir.permitidaDeNoche(this, paquete)) bloquearNoche(noche)
+            return
+        }
+        if (ReglasDormir.redesBloqueadas(fase) && ModoDormir.esRedOJuego(this, paquete)) {
+            aplicarReglas(paquete, seccion = null)
+            return
+        }
         // Proteccion del telefono: Ajustes, desinstalar, VPN... (antes que nada,
         // porque Ajustes nunca se bloquea como "app distractora").
         if (ReglasAjustes.vigila(paquete) && ProteccionTelefono.vigente(this)) {
@@ -302,6 +350,7 @@ class ServicioBloqueo : AccessibilityService() {
     private fun aplicarReglas(paquete: String, seccion: Subventana?) {
         when {
             SesionActual.bloqueoActivo -> bloquearPorSesion(paquete, seccion)
+            ReglasDormir.redesBloqueadas(ModoDormir.fase(this)) -> bloquearPorDormir(paquete, seccion)
             !CondicionesBloqueo.bloqueoVigente(this) -> esperarCondiciones()
             Desbloqueo.activo(this) -> programarRevision()
             else -> bloquearPorSaldo(paquete, seccion)
@@ -314,9 +363,37 @@ class ServicioBloqueo : AccessibilityService() {
         manejador.postDelayed(revisarCondiciones, REVISION_CONDICIONES_MS)
     }
 
-    /** true si ahora, por sesion o por horario/lugar, toca bloquear. */
+    /** true si ahora, por sesion, modo dormir o horario/lugar, toca bloquear. */
     private fun bloqueoVigente(): Boolean =
-        SesionActual.bloqueoActivo || CondicionesBloqueo.bloqueoVigente(this)
+        SesionActual.bloqueoActivo ||
+            ReglasDormir.redesBloqueadas(ModoDormir.fase(this)) ||
+            CondicionesBloqueo.bloqueoVigente(this)
+
+    /**
+     * De noche, una app no permitida: al inicio y pantalla bloqueada, sin
+     * mensajes. Cuenta como intento (varios seguidos cuentan como uno).
+     */
+    private fun bloquearNoche(noche: ReglasDormir.Noche) {
+        // Con la pantalla apagada o en la pantalla de bloqueo no hay nada que hacer.
+        if (!getSystemService(PowerManager::class.java).isInteractive) return
+        if (getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true) return
+        quitarCortina()
+        ModoDormir.anotarIntento(this, noche, System.currentTimeMillis())
+        manejador.removeCallbacks(irAInicio)
+        manejador.removeCallbacks(abrirFocusZone)
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        manejador.removeCallbacks(bloquearPantalla)
+        manejador.postDelayed(bloquearPantalla, RETRASO_BLOQUEO_PANTALLA_MS)
+    }
+
+    /** Transicion o mañana: redes, juegos y tus apps cerradas hasta que acabe la mañana. */
+    private fun bloquearPorDormir(paquete: String, seccion: Subventana?) {
+        val noche = ModoDormir.estado(this).second
+        val nombre = if (seccion == null) nombreDe(paquete) else getString(SeccionesBloqueadas.nombre(seccion))
+        val hasta = noche?.finManana?.let(RevisorDormir::hora) ?: ""
+        avisar(getString(R.string.dormir_redes_bloqueadas, nombre, hasta))
+        salirYMostrarFocusZone(seccion)
+    }
 
     private fun bloquearPorSesion(paquete: String, seccion: Subventana?) {
         val texto = if (seccion == null) {
@@ -367,6 +444,11 @@ class ServicioBloqueo : AccessibilityService() {
 
     private fun escanearSecciones() {
         val paquete = paqueteActual ?: return
+        // De noche ya se encarga revisar() (bloquea la pantalla): nada de cortinas.
+        if (ModoDormir.fase(this) == ReglasDormir.Fase.NOCHE) {
+            quitarCortina()
+            return
+        }
         if (!ReglasSubventanas.vigila(paquete)) return
         // Si la app entera esta bloqueada, ya se encarga revisar().
         if (AppsBloqueadas.contiene(this, paquete)) return

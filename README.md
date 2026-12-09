@@ -12,7 +12,7 @@ pierdes la recompensa. Al completar la sesión ganas créditos de "tiempo de pan
 
 ---
 
-## Estado actual: versión 1.4.0 (bloqueo por horario y lugar)
+## Estado actual: versión 1.5.0 (modo dormir)
 
 Se puede usar a diario: eliges una meta, dejas el celular boca abajo, corre el
 cronómetro, y si lo levantas antes de tiempo te avisa y pierdes la recompensa.
@@ -28,6 +28,10 @@ chats**. Ver *"Bloqueo de secciones"* más abajo.
 Desde la v1.4 el bloqueo de apps y secciones puede depender de un **horario**
 y/o un **lugar** (p. ej. "lunes a viernes de 8 a 12 en la biblioteca"). Ver
 *"Cuándo bloquear"* más abajo.
+
+Desde la v1.5 hay **modo dormir**: de la hora de dormir a la de despertar el
+teléfono queda bloqueado (salvo alarmas, llamadas y las apps que permitas). Ver
+*"Modo dormir"* más abajo.
 
 ### Hoja de ruta
 
@@ -271,6 +275,41 @@ secciones › Ver diagnóstico** y haz una captura: muestra lo que FocusZone vio
 las pistas en `logica/ReglasSubventanas.kt`. Truco: desbloquea unos minutos con
 saldo antes de mirar, así puedes navegar sin que te saque.
 
+### Modo dormir (v1.5)
+
+En ⚙ › **Modo dormir** (con PIN). Eliges la hora de dormir y de despertar para
+las noches de domingo a jueves y para las de viernes y sábado. Cada noche tiene
+tres fases:
+
+| Fase | Cuándo | Qué pasa |
+|---|---|---|
+| Transición | 30 min antes de dormir | Avisos a los 30, 10 y 1 min · pantalla en **gris** · redes, juegos y tus apps bloqueadas (sin saldo) |
+| Noche | De dormir a despertar | **Cualquier app no permitida te lleva al inicio y bloquea la pantalla.** No molestar (modo prioridad) · gris |
+| Mañana | 1 h después de despertar | Redes, juegos y tus apps siguen bloqueadas; el gris se quita |
+
+- **Siempre permitidos de noche:** inicio, reloj/alarmas, teléfono, contactos,
+  llamadas y emergencias. Puedes añadir apps (p. ej. ruido blanco) en **Apps
+  permitidas de noche**.
+- **Sin salida:** ni PIN ni saldo. ⚙ queda cerrada en las tres fases, la
+  protección de Ajustes se fuerza aunque esté en pausa, y el modo dormir **no se
+  puede cambiar ni apagar** de noche ni en las 2 h antes de la transición
+  (encenderlo, sí).
+- **Premio** (se suma al saldo del día siguiente, aparece en una notificación al
+  despertar y en Estadísticas › Últimas noches):
+  - Dejarlo **cargando y boca abajo** en los primeros 15 min de la noche: +10 min.
+  - **Noche limpia:** +10 min, menos 5 por cada intento de usarlo. Si el bloqueo
+    estuvo detenido esa noche, no hay premio de noche limpia.
+- El **gris** usa el mismo permiso que la restauración del DNS
+  (`WRITE_SECURE_SETTINGS`, ver más abajo). Sin él, todo lo demás funciona.
+- **No molestar** usa el modo *prioridad*: suenan las alarmas y las llamadas que
+  tengas permitidas en Ajustes › No molestar (p. ej. favoritos y llamadas
+  repetidas). Revísalo para que tu familia pueda llamarte.
+
+**Límites honestos:** si Xiaomi detiene la accesibilidad, el bloqueo nocturno
+no funciona (y esa noche no cuenta como limpia). El *modo seguro* de Android
+también lo salta. Responder desde una notificación desplegada sigue siendo
+posible.
+
 ### Cuándo bloquear: horario y lugar (v1.4)
 
 En ⚙ › **Cuándo bloquear** (con PIN) se crean **reglas**. Cada regla tiene un
@@ -369,9 +408,9 @@ Sin esto, HyperOS puede cortar la sesión o apagar el servicio de bloqueo.
 
 ### Pruebas automáticas
 
-La lógica de sesión, saldo, estadísticas y secciones tiene 109 pruebas que corren en el PC sin celular. En Android
+La lógica de sesión, saldo, estadísticas y secciones tiene 119 pruebas que corren en el PC sin celular. En Android
 Studio: panel izquierdo › `app/java/com.focuszone.app (test)/logica` › clic
-derecho sobre la carpeta › **Run 'Tests in logica'**. Deben salir 109 en verde.
+derecho sobre la carpeta › **Run 'Tests in logica'**. Deben salir 119 en verde.
 
 ### Si la detección es demasiado sensible (o poco)
 
@@ -403,6 +442,7 @@ app/src/main/java/com/focuszone/app/
     ReglasAjustes.kt           Qué pantallas de Ajustes se permiten con la protección
     ReglasDns.kt               Cuándo devolver el DNS privado al filtro fijado
     ReglasCondiciones.kt       Reglas de horario/lugar: ¿toca bloquear ahora?
+    ReglasDormir.kt            Modo dormir: fases de la noche, avisos y premio
     EstadoSesion.kt            Los 6 estados posibles de una sesión
     DetectorPosicion.kt        Acelerómetro → "boca abajo y quieto"
     MotorSesion.kt             Máquina de estados: arranque, alerta, cancelación, meta
@@ -426,6 +466,8 @@ app/src/main/java/com/focuszone/app/
     FiltroDns.kt               DNS privado (filtro de sitios): estado, filtro fijado y restauración
     CondicionesBloqueo.kt      Guarda las reglas de horario/lugar y si estás dentro de cada lugar
     UbicacionBloqueo.kt        Geocercas de Google (entrar/salir de un lugar) + su receptor
+    ModoDormir.kt              Configuración y estado del modo dormir (apps permitidas, intentos, historial)
+    RevisorDormir.kt           Cada minuto: avisos, gris, No molestar, carga boca abajo y premio
     AppsInstaladas.kt          Lee las apps del menú; sugeridas y nunca-bloqueables
     ModoSilencio.kt            Activa/restaura No molestar sin pisar tu configuración
     PermisosBloqueo.kt         Comprueba y abre los ajustes de los permisos especiales
@@ -445,6 +487,7 @@ app/src/main/java/com/focuszone/app/
     PantallaBloqueo.kt         Permisos + protección + secciones + apps + clave + diagnóstico
     SeccionProteccion.kt       Tarjeta "Protección del teléfono" (Ajustes, desinstalar, DNS)
     SeccionCondiciones.kt      Tarjeta "Cuándo bloquear" (reglas de horario y lugar)
+    SeccionDormir.kt           Tarjeta "Modo dormir" (horarios y apps permitidas de noche)
     PantallaClave.kt           PIN con teclado propio: crear, pedir y cambiar la clave
     PantallaDesbloqueo.kt      "X está bloqueada · ¿Desbloquear 5/10/15 min?"
     PantallaEstadisticas.kt    Racha, éxito, gráfica de la semana, saldo e historial
