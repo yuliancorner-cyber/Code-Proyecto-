@@ -12,7 +12,7 @@ pierdes la recompensa. Al completar la sesión ganas créditos de "tiempo de pan
 
 ---
 
-## Estado actual: versión 1.5.0 (modo dormir)
+## Estado actual: versión 1.5.1 (modo dormir)
 
 Se puede usar a diario: eliges una meta, dejas el celular boca abajo, corre el
 cronómetro, y si lo levantas antes de tiempo te avisa y pierdes la recompensa.
@@ -392,6 +392,11 @@ En ⚙ › **Protección del teléfono** (la pantalla pide tu PIN, y esa es la s
 Además, los **juegos instalados** salen como *Sugerida* en la lista de apps
 distractoras.
 
+**Apps con clave de Xiaomi** (Seguridad › Bloqueo de aplicaciones): la
+pantalla que pide la clave se permite siempre (v1.5.1); el resto de la app
+Seguridad sigue bloqueado. Si aun así te saca, ⚙ › **Ver diagnóstico** muestra
+el nombre de esa pantalla para reconocerla.
+
 **Límites honestos:** si Xiaomi detiene la accesibilidad, Ajustes queda libre
 hasta que la reactives (el aviso del guardián te lo dice). El *modo seguro* de
 Android también apaga la accesibilidad. Un navegador con su propio DNS (p. ej.
@@ -408,9 +413,9 @@ Sin esto, HyperOS puede cortar la sesión o apagar el servicio de bloqueo.
 
 ### Pruebas automáticas
 
-La lógica de sesión, saldo, estadísticas y secciones tiene 119 pruebas que corren en el PC sin celular. En Android
+La lógica de sesión, saldo, estadísticas y secciones tiene 121 pruebas que corren en el PC sin celular. En Android
 Studio: panel izquierdo › `app/java/com.focuszone.app (test)/logica` › clic
-derecho sobre la carpeta › **Run 'Tests in logica'**. Deben salir 119 en verde.
+derecho sobre la carpeta › **Run 'Tests in logica'**. Deben salir 121 en verde.
 
 ### Si la detección es demasiado sensible (o poco)
 

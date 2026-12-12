@@ -152,6 +152,33 @@ class ReglasAjustesTest {
     }
 
     @Test
+    fun claveDelBloqueoDeAppsDeXiaomiSePermite() {
+        val porClase = Pantalla("com.miui.securitycenter", "com.miui.applicationlock.ConfirmAccessControl", emptyList())
+        assertEquals(Veredicto.PERMITIR, veredicto(porClase))
+        // Aunque el nombre interno cambie, el texto la delata.
+        val porTexto = Pantalla(
+            "com.miui.securitycenter", "com.miui.algo.Nuevo", listOf("Instagram", "Introduce la contraseña"),
+            todosLosTextos = listOf("Instagram", "Introduce la contraseña", "1", "2", "3")
+        )
+        assertEquals(Veredicto.PERMITIR, veredicto(porTexto))
+        // Y no abre "zona": lo siguiente de Seguridad se vuelve a juzgar.
+        assertFalse(ReglasAjustes.evaluar(porClase, zonaPermitida = true).zonaPermitida)
+    }
+
+    @Test
+    fun textoDeClaveNoAbreOtrasPantallas() {
+        // En Ajustes normal, una pantalla desconocida con "contraseña" sigue bloqueada.
+        val ajustes = Pantalla(
+            "com.android.settings", "com.android.settings.SubSettings", listOf("Bloqueo de pantalla"),
+            todosLosTextos = listOf("Bloqueo de pantalla", "Introduce la contraseña")
+        )
+        assertEquals(Veredicto.BLOQUEAR, veredicto(ajustes))
+        // Y en Seguridad, la info de apps sigue bloqueada.
+        val info = Pantalla("com.miui.securitycenter", "com.miui.appmanager.ApplicationsDetailsActivity", listOf("FocusZone"))
+        assertEquals(Veredicto.BLOQUEAR, veredicto(info))
+    }
+
+    @Test
     fun pantallaSinCargarEspera() {
         assertEquals(Veredicto.ESPERAR, veredicto(Pantalla("com.android.settings", null, emptyList())))
     }

@@ -54,6 +54,7 @@ import com.focuszone.app.bloqueo.AppsInstaladas
 import com.focuszone.app.bloqueo.Diagnostico
 import com.focuszone.app.bloqueo.EstadoPermisos
 import com.focuszone.app.bloqueo.PermisosBloqueo
+import com.focuszone.app.bloqueo.ProteccionTelefono
 import com.focuszone.app.bloqueo.SeccionesBloqueadas
 import com.focuszone.app.bloqueo.ServicioBloqueo
 import com.focuszone.app.logica.Subventana
@@ -88,6 +89,7 @@ fun PantallaBloqueo(onVolver: () -> Unit, onCambiarClave: () -> Unit) {
     val seleccionadas by remember { AppsBloqueadas.observar(context) }.collectAsStateWithLifecycle()
     val secciones by remember { SeccionesBloqueadas.observar(context) }.collectAsStateWithLifecycle()
     val diagnostico by Diagnostico.lineas.collectAsStateWithLifecycle()
+    val proteccionActiva by remember { ProteccionTelefono.observarActiva(context) }.collectAsStateWithLifecycle()
     var verDiagnostico by rememberSaveable { mutableStateOf(false) }
 
     // Lista de apps: se carga en segundo plano; mientras tanto vale null.
@@ -218,6 +220,9 @@ fun PantallaBloqueo(onVolver: () -> Unit, onCambiarClave: () -> Unit) {
                         modifier = Modifier.padding(horizontal = 4.dp)
                     )
                 }
+            }
+            // Diagnostico: lo que FocusZone vio en WhatsApp/Instagram y en Ajustes.
+            if (secciones.isNotEmpty() || proteccionActiva) {
                 item {
                     TarjetaDiagnostico(
                         lineas = diagnostico,

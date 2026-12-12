@@ -126,6 +126,27 @@ object ReglasAjustes {
      */
     private val TEXTOS_DELATORES = setOf("dns privado", "private dns", "vpn")
 
+    /**
+     * "Bloqueo de aplicaciones" de Xiaomi: la pantalla que pide la clave al
+     * abrir una app protegida es de la app Seguridad. Se permite siempre: solo
+     * comprueba tu clave, desde ahi no se puede cambiar nada.
+     */
+    private const val PAQUETE_SEGURIDAD_XIAOMI = "com.miui.securitycenter"
+    private val CLASES_CLAVE_APPS = listOf("confirmaccesscontrol", "applicationlock.confirm", "applock.confirm")
+    private val TEXTOS_CLAVE_APPS = listOf(
+        "introduce la contraseña", "introducir contraseña", "ingresa la contraseña", "ingresa tu contraseña",
+        "introduce el pin", "ingresa el pin", "dibuja el patrón", "dibujar patrón", "dibuja tu patrón",
+        "huella", "enter password", "enter pin", "draw pattern", "draw your pattern", "fingerprint"
+    )
+
+    /** true si es la pantalla de clave del bloqueo de apps de Xiaomi. */
+    private fun esPantallaDeClave(pantalla: Pantalla, claseMin: String): Boolean {
+        if (pantalla.paquete != PAQUETE_SEGURIDAD_XIAOMI) return false
+        if (CLASES_CLAVE_APPS.any { it in claseMin }) return true
+        val textos = (pantalla.titulos + pantalla.todosLosTextos).map(::normalizar)
+        return textos.any { texto -> TEXTOS_CLAVE_APPS.any { it in texto } }
+    }
+
     /** true si FocusZone debe mirar esta app mientras la proteccion este activa. */
     fun vigila(paquete: String): Boolean =
         paquete in PAQUETES_AJUSTES || paquete in PAQUETES_PERMISOS ||
@@ -162,10 +183,13 @@ object ReglasAjustes {
         val titulos = arriba + listOfNotNull(pantalla.tituloVentana?.let(::normalizar))
         val esPrincipal = clase in CLASES_PRINCIPALES ||
             (pantalla.paquete == "com.android.settings" && arriba.firstOrNull() in TITULOS_PRINCIPALES)
+        val delatora = pantalla.todosLosTextos.any { normalizar(it) in TEXTOS_DELATORES }
         return when {
             esPrincipal -> Resultado(Veredicto.PERMITIR, zonaPermitida = false)
+            // Clave del bloqueo de apps de Xiaomi: dejar pasar para poder abrir tus apps.
+            esPantallaDeClave(pantalla, claseMin) && !delatora -> Resultado(Veredicto.PERMITIR, zonaPermitida = false)
             titulos.any { it in TITULOS_PROHIBIDOS } -> bloquear()
-            pantalla.todosLosTextos.any { normalizar(it) in TEXTOS_DELATORES } -> bloquear()
+            delatora -> bloquear()
             titulos.any { it in TITULOS_PERMITIDOS } || "wifi" in claseMin || "bluetooth" in claseMin ->
                 Resultado(Veredicto.PERMITIR, zonaPermitida = true)
             zona -> Resultado(Veredicto.PERMITIR, zonaPermitida = true)
