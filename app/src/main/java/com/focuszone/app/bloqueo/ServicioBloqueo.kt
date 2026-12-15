@@ -126,6 +126,12 @@ class ServicioBloqueo : AccessibilityService() {
          */
         private const val REVISION_DORMIR_MS = 30_000L
 
+        /**
+         * Tras sacarte de una app, mirar en estos momentos si quedo su video en
+         * una ventana flotante ("imagen en imagen"): la animacion tarda un poco.
+         */
+        private val ESPERAS_VENTANA_FLOTANTE_MS = listOf(700L, 2_000L)
+
         /** Entre "ir al inicio" y bloquear la pantalla: asi al desbloquear apareces en el inicio. */
         private const val RETRASO_BLOQUEO_PANTALLA_MS = 300L
 
@@ -199,6 +205,8 @@ class ServicioBloqueo : AccessibilityService() {
 
     /** Al acabarse la ventana de desbloqueo: si sigues en una app bloqueada, te saca. */
     private val revisarAlExpirar = Runnable {
+        // Si el video seguia en una ventana flotante, tambien se cierra.
+        sinCaerse { cerrarVentanasFlotantes() }
         val paquete = paqueteActual ?: return@Runnable
         sinCaerse { revisar(paquete) }
     }
@@ -214,15 +222,20 @@ class ServicioBloqueo : AccessibilityService() {
         override fun run() {
             sinCaerse {
                 val paquete = paqueteActual
-                if (paquete != null && ModoDormir.activo(this@ServicioBloqueo) &&
+                if (ModoDormir.activo(this@ServicioBloqueo) &&
                     ModoDormir.fase(this@ServicioBloqueo) != ReglasDormir.Fase.LIBRE
                 ) {
-                    revisar(paquete)
+                    paquete?.let { revisar(it) }
+                    // Por si empezo la noche con un video en ventana flotante.
+                    cerrarVentanasFlotantes()
                 }
             }
             manejador.postDelayed(this, REVISION_DORMIR_MS)
         }
     }
+
+    /** Cierra las ventanas flotantes de apps que ahora deben estar bloqueadas. */
+    private val revisarFlotantes = Runnable { sinCaerse { cerrarVentanasFlotantes() } }
 
     private val bloquearPantalla = Runnable {
         sinCaerse {
@@ -271,6 +284,13 @@ class ServicioBloqueo : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        // Cambio en la lista de ventanas (p. ej. aparecio una "imagen en imagen").
+        // Estos avisos a veces no traen paquete: se atienden antes.
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            manejador.removeCallbacks(revisarFlotantes)
+            manejador.postDelayed(revisarFlotantes, 300L)
+            return
+        }
         val paquete = event.packageName?.toString() ?: return
         // Los avisos de la propia cortina no son "cambiaste de app".
         if (paquete == packageName && cortina.visible) return
@@ -382,8 +402,58 @@ class ServicioBloqueo : AccessibilityService() {
         manejador.removeCallbacks(irAInicio)
         manejador.removeCallbacks(abrirFocusZone)
         performGlobalAction(GLOBAL_ACTION_HOME)
+        programarCierreDeFlotantes()
         manejador.removeCallbacks(bloquearPantalla)
         manejador.postDelayed(bloquearPantalla, RETRASO_BLOQUEO_PANTALLA_MS)
+    }
+
+    // ---------------------------------------------------------------------
+    // Ventanas flotantes ("imagen en imagen")
+    // ---------------------------------------------------------------------
+
+    /**
+     * Al pulsar "inicio" sobre un video, apps como YouTube lo pasan a una
+     * ventanita flotante que sigue reproduciendose. Se revisa un par de veces
+     * despues de sacarte (la animacion tarda).
+     */
+    private fun programarCierreDeFlotantes() {
+        manejador.removeCallbacks(revisarFlotantes)
+        ESPERAS_VENTANA_FLOTANTE_MS.forEach { manejador.postDelayed(revisarFlotantes, it) }
+    }
+
+    /**
+     * Cierra las ventanas "imagen en imagen" de apps que ahora deben estar
+     * bloqueadas, con la accion "Descartar" (la misma que usa el lector de
+     * pantalla de Android).
+     */
+    private fun cerrarVentanasFlotantes() {
+        val ventanas = try {
+            windows
+        } catch (e: Exception) {
+            emptyList()
+        }
+        for (ventana in ventanas) {
+            if (!ventana.isInPictureInPictureMode) continue
+            val raiz = ventana.root ?: continue
+            val paquete = raiz.packageName?.toString()
+            if (paquete != null && debeBloquearseAhora(paquete)) {
+                val cerrada = raiz.performAction(AccessibilityNodeInfo.ACTION_DISMISS)
+                Diagnostico.anotar("Ventana flotante · $paquete · ${if (cerrada) "CERRADA" else "no se pudo cerrar"}")
+            }
+            reciclar(raiz)
+        }
+    }
+
+    /** true si [paquete] deberia estar bloqueada ahora mismo (mismas reglas que al abrirla). */
+    private fun debeBloquearseAhora(paquete: String): Boolean {
+        if (AppsInstaladas.protegida(paquete)) return false
+        val fase = ModoDormir.fase(this)
+        if (fase == ReglasDormir.Fase.NOCHE) return !ModoDormir.permitidaDeNoche(this, paquete)
+        if (ReglasDormir.redesBloqueadas(fase) && ModoDormir.esRedOJuego(this, paquete)) return true
+        if (!AppsBloqueadas.contiene(this, paquete)) return false
+        if (SesionActual.bloqueoActivo) return true
+        if (!CondicionesBloqueo.bloqueoVigente(this)) return false
+        return !Desbloqueo.activo(this)
     }
 
     /** Transicion o mañana: redes, juegos y tus apps cerradas hasta que acabe la mañana. */
@@ -422,6 +492,7 @@ class ServicioBloqueo : AccessibilityService() {
     private fun salirYMostrarFocusZone(seccion: Subventana? = null) {
         manejador.removeCallbacks(irAInicio)
         manejador.removeCallbacks(abrirFocusZone)
+        programarCierreDeFlotantes()
         if (seccion == null) {
             irAInicio.run()
             return

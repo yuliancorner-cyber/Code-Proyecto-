@@ -12,7 +12,7 @@ pierdes la recompensa. Al completar la sesión ganas créditos de "tiempo de pan
 
 ---
 
-## Estado actual: versión 1.5.1 (modo dormir)
+## Estado actual: versión 1.5.2 (modo dormir)
 
 Se puede usar a diario: eliges una meta, dejas el celular boca abajo, corre el
 cronómetro, y si lo levantas antes de tiempo te avisa y pierdes la recompensa.
@@ -391,6 +391,11 @@ En ⚙ › **Protección del teléfono** (la pantalla pide tu PIN, y esa es la s
 
 Además, los **juegos instalados** salen como *Sugerida* en la lista de apps
 distractoras.
+
+**Videos en ventana flotante** (v1.5.2): si una app bloqueada (p. ej. YouTube)
+deja su video en una ventanita "imagen en imagen" al sacarte, FocusZone la
+cierra sola. Necesita reactivar el servicio de accesibilidad una vez tras
+actualizar si no lo hace.
 
 **Apps con clave de Xiaomi** (Seguridad › Bloqueo de aplicaciones): la
 pantalla que pide la clave se permite siempre (v1.5.1); el resto de la app
