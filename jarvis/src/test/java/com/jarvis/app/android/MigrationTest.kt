@@ -37,7 +37,7 @@ class MigrationTest {
     )
 
     @Test
-    fun `updating from version 1 keeps habits, checkmarks, tasks and notes`() = runBlocking {
+    fun `updating from version 1 keeps habits, checkmarks, tasks and notes, and converts projects`() = runBlocking {
         val name = "migration-test.db"
         val file = context.getDatabasePath(name)
         file.parentFile?.mkdirs()
@@ -54,7 +54,10 @@ class MigrationTest {
             db.execSQL("INSERT INTO habit_checks (habitId, date, count) VALUES (1, 20773, 1), (4, 20773, 5)")
             db.execSQL(
                 "INSERT INTO tasks (id, title, notes, dueDate, dueMinutes, location, firstStep, priority, project, repeat, repeatDays, reminderBefore, done, doneAt, spawnedId, createdAt) " +
-                    "VALUES (7, 'Call the bank', '', 20773, 900, 'office', '', 3, 'Finances', 'NONE', 0, 30, 0, NULL, NULL, 1)"
+                    "VALUES (7, 'Call the bank', '', 20773, 900, 'office', '', 3, 'Finances', 'NONE', 0, 30, 0, NULL, NULL, 1), " +
+                    "(8, 'Pay card', '', NULL, NULL, '', '', 0, ' finances ', 'NONE', 0, NULL, 0, NULL, NULL, 2), " +
+                    "(9, 'Study', '', NULL, NULL, '', '', 0, 'University', 'NONE', 0, NULL, 1, 5, NULL, 3), " +
+                    "(10, 'Loose', '', NULL, NULL, '', '', 0, '', 'NONE', 0, NULL, 0, NULL, NULL, 4)"
             )
             db.execSQL("INSERT INTO notes (id, title, body, takeaway, category, pinned, createdAt, updatedAt) VALUES (9, 'Idea', 'Body', '', 'INBOX', 0, 1, 2)")
             db.version = 1
@@ -70,6 +73,21 @@ class MigrationTest {
             assertEquals(setOf(1 to 1L, 5 to 4L), db.habitDao().allChecks().map { it.count to it.habitId }.toSet())
             assertEquals("Call the bank", db.taskDao().byId(7)?.title)
             assertEquals("Idea", db.noteDao().byId(9)?.title)
+            // Version 3: los textos de proyecto se convirtieron en proyectos.
+            val projects = db.projectDao().all()
+            assertEquals(listOf("Finances", "University"), projects.map { it.name })
+            assertTrue(projects.all { it.status == "ACTIVE" })
+            val finances = projects.first { it.name == "Finances" }.id
+            val university = projects.first { it.name == "University" }.id
+            val tasks = db.taskDao().all().associateBy { it.id }
+            assertEquals(finances, tasks.getValue(7).projectId)
+            assertEquals(finances, tasks.getValue(8).projectId)
+            assertEquals(university, tasks.getValue(9).projectId)
+            assertEquals(null, tasks.getValue(10).projectId)
+            assertTrue(tasks.values.all { it.project.isEmpty() })
+            assertEquals(null, db.noteDao().byId(9)?.projectId)
+            assertTrue(habits.none { it.aiPrivate })
+
             // Y se puede seguir escribiendo con la columna nueva.
             db.habitDao().update(habits[0].copy(askInCheckIns = false))
             assertEquals(false, db.habitDao().byId(1)?.askInCheckIns)

@@ -5,6 +5,7 @@ import com.jarvis.app.data.BackupData
 import com.jarvis.app.data.Habit
 import com.jarvis.app.data.HabitCheck
 import com.jarvis.app.data.Note
+import com.jarvis.app.data.Project
 import com.jarvis.app.data.RoutineCheck
 import com.jarvis.app.data.RoutineStep
 import com.jarvis.app.data.Seed
@@ -32,7 +33,7 @@ class BackupTest {
             Task(
                 id = 1, title = "Call the bank", notes = "Ask about \"fees\"\nand limits",
                 dueDate = 20773, dueMinutes = 900, location = "the office", firstStep = "Find the number",
-                priority = 3, project = "Finances", repeat = "WEEKLY", repeatDays = 5,
+                priority = 3, projectId = 3, repeat = "WEEKLY", repeatDays = 5,
                 reminderBefore = 30, done = true, doneAt = 1_794_000_000_000, spawnedId = 2, createdAt = 1_793_000_000_000
             ),
             Task(id = 2, title = "Sin fecha ñ 😀")
@@ -43,7 +44,7 @@ class BackupTest {
                 id = 4, name = "Water", emoji = "💧", behavior = "drink a glass", cue = Habit.CUE_STACK,
                 timeMinutes = 480, location = "kitchen", anchor = "I wake up", tinyVersion = "one sip",
                 days = Days.ALL, target = 8, unit = "glasses", reminderMinutes = 600, position = 3, archived = false,
-                askInCheckIns = false
+                askInCheckIns = false, aiPrivate = true
             ),
             Habit(id = 5, name = "Reading")
         ),
@@ -53,8 +54,12 @@ class BackupTest {
         notes = listOf(
             Note(
                 id = 9, title = "Idea", body = "Line 1\nLine 2", takeaway = "Keep it small",
-                category = "PROJECT", pinned = true, createdAt = 11, updatedAt = 22
+                category = "PROJECT", pinned = true, createdAt = 11, updatedAt = 22, projectId = 3
             )
+        ),
+        projects = listOf(
+            Project(id = 3, name = "Thesis", emoji = "🎓", outcome = "Submitted", deadline = 20800, status = "ACTIVE", createdAt = 1, position = 0),
+            Project(id = 4, name = "Trip", status = "DONE", doneAt = 99, position = 1)
         )
     )
 
@@ -78,6 +83,20 @@ class BackupTest {
     fun `imported settings always skip the welcome screen`() {
         val json = BackupCodec.encode(sample.copy(settings = Settings(setupDone = false)))
         assertTrue(BackupCodec.decode(json).settings.setupDone)
+    }
+
+    @Test
+    fun `old backups without projects convert task project texts`() {
+        val v1 = """
+            {"format":"jarvis-backup","version":1,"settings":{},
+             "tasks":[{"id":1,"title":"Pay rent","project":"Home"},{"id":2,"title":"Fix door","project":"home"},
+                      {"id":3,"title":"Free"}],
+             "subtasks":[],"habits":[],"habitChecks":[],"routineSteps":[],"routineChecks":[],"notes":[]}
+        """.trimIndent()
+        val data = BackupCodec.decode(v1)
+        assertEquals(listOf("Home"), data.projects.map { it.name })
+        assertEquals(listOf(1L, 1L, null), data.tasks.map { it.projectId })
+        assertTrue(data.tasks.all { it.project.isEmpty() })
     }
 
     @Test(expected = IllegalArgumentException::class)

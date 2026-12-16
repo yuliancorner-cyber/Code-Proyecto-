@@ -111,11 +111,11 @@ object TaskLists {
         return LocalDate.ofEpochDay(date).atTime(time).minusMinutes(before.toLong())
     }
 
-    /** Busca en titulo, notas, lugar y proyecto. */
-    fun matches(task: Task, query: String): Boolean {
+    /** Busca en titulo, notas, lugar, primer paso y nombre del proyecto. */
+    fun matches(task: Task, query: String, projectName: String = ""): Boolean {
         val q = query.trim()
         if (q.isEmpty()) return true
-        return listOf(task.title, task.notes, task.location, task.project, task.firstStep)
+        return listOf(task.title, task.notes, task.location, task.project, projectName, task.firstStep)
             .any { it.contains(q, ignoreCase = true) }
     }
 }

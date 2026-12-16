@@ -49,6 +49,8 @@ import com.jarvis.app.data.Note
 import com.jarvis.app.data.Task
 import com.jarvis.app.logic.NoteCategory
 import com.jarvis.app.logic.NoteLists
+import com.jarvis.app.logic.ProjectLogic
+import com.jarvis.app.logic.ProjectStatus
 import com.jarvis.app.ui.components.ConfirmDialog
 import com.jarvis.app.ui.components.EditorScaffold
 import com.jarvis.app.ui.components.EmptyState
@@ -70,9 +72,14 @@ import com.jarvis.app.ui.theme.TextSecondary
 @Composable
 fun BrainScreen(
     data: AppData,
+    today: java.time.LocalDate,
     onOpenNote: (Long) -> Unit,
-    onNewNote: (NoteCategory) -> Unit
+    onNewNote: (NoteCategory) -> Unit,
+    onOpenProject: (Long) -> Unit,
+    onNewProject: () -> Unit
 ) {
+    // Dos vistas: notas (bandeja + PARA) o proyectos.
+    var showProjects by rememberSaveable { mutableStateOf(false) }
     // null = todas las categorias.
     var categoryName by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -101,6 +108,21 @@ fun BrainScreen(
                         color = TextSecondary
                     )
                     Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = !showProjects,
+                            onClick = { showProjects = false },
+                            label = { Text("Notes") }
+                        )
+                        val openProjects = data.projects.count { ProjectStatus.of(it.status) != ProjectStatus.DONE }
+                        FilterChip(
+                            selected = showProjects,
+                            onClick = { showProjects = true },
+                            label = { Text(if (openProjects > 0) "Projects $openProjects" else "Projects") }
+                        )
+                    }
+                    if (showProjects) return@Column
+                    Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
@@ -139,7 +161,13 @@ fun BrainScreen(
                 }
             }
 
-            if (notes.isEmpty()) {
+            if (showProjects) {
+                item(key = "projects") {
+                    ProjectsList(data = data, today = today, onOpenProject = onOpenProject)
+                }
+            }
+
+            if (!showProjects && notes.isEmpty()) {
                 item(key = "empty") {
                     EmptyState(
                         icon = Icons.Rounded.Psychology,
@@ -153,7 +181,7 @@ fun BrainScreen(
                 }
             }
 
-            items(notes, key = { "note-${it.id}" }) { note ->
+            items(if (showProjects) emptyList() else notes, key = { "note-${it.id}" }) { note ->
                 JarvisCard(onClick = { onOpenNote(note.id) }, padding = 14.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -187,22 +215,29 @@ fun BrainScreen(
                             modifier = Modifier.padding(top = 4.dp)
                         )
                     }
-                    if (category == null) {
-                        Tag(NoteCategory.of(note.category).label, modifier = Modifier.padding(top = 8.dp))
+                    val projectName = data.projectsById[note.projectId]?.let { ProjectLogic.title(it) }
+                    if (category == null || projectName != null) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(top = 8.dp)
+                        ) {
+                            if (category == null) Tag(NoteCategory.of(note.category).label)
+                            if (projectName != null) Tag(projectName)
+                        }
                     }
                 }
             }
         }
 
         FloatingActionButton(
-            onClick = { onNewNote(category ?: NoteCategory.INBOX) },
+            onClick = { if (showProjects) onNewProject() else onNewNote(category ?: NoteCategory.INBOX) },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(16.dp),
             containerColor = Cyan,
             contentColor = OnCyan
         ) {
-            Icon(Icons.Rounded.Add, contentDescription = "New note")
+            Icon(Icons.Rounded.Add, contentDescription = if (showProjects) "New project" else "New note")
         }
     }
 }
@@ -212,9 +247,22 @@ fun BrainScreen(
  * boton "Save". Una nota nueva que se deja vacia no se guarda.
  */
 @Composable
-fun NoteEditorScreen(noteId: Long?, initialCategory: NoteCategory, onClose: () -> Unit) {
+fun NoteEditorScreen(
+    noteId: Long?,
+    initialCategory: NoteCategory,
+    onClose: () -> Unit,
+    presetProjectId: Long? = null,
+    projects: List<com.jarvis.app.data.Project> = emptyList()
+) {
     var loaded by remember { mutableStateOf(noteId == null) }
-    var note by remember { mutableStateOf(Note(category = initialCategory.name)) }
+    var note by remember {
+        mutableStateOf(
+            Note(
+                category = if (presetProjectId != null) NoteCategory.PROJECT.name else initialCategory.name,
+                projectId = presetProjectId
+            )
+        )
+    }
     var original by remember { mutableStateOf(note) }
 
     LaunchedEffect(noteId) {
@@ -288,6 +336,26 @@ fun NoteEditorScreen(noteId: Long?, initialCategory: NoteCategory, onClose: () -
             style = MaterialTheme.typography.bodySmall,
             color = TextSecondary
         )
+        // En la categoria Projects (o si ya tiene uno), se elige a que proyecto pertenece.
+        if (note.category == NoteCategory.PROJECT.name || note.projectId != null) {
+            val choices = projects.filter {
+                ProjectStatus.of(it.status) != ProjectStatus.DONE || it.id == note.projectId
+            }
+            com.jarvis.app.ui.components.ChoiceRow(
+                label = "Project",
+                value = note.projectId?.let { id -> projects.firstOrNull { it.id == id } }
+                    ?.let { ProjectLogic.title(it) } ?: "None",
+                options = listOf<Pair<Long?, String>>(null to "None") + choices.map { it.id to ProjectLogic.title(it) },
+                onSelect = { id ->
+                    note = note.copy(
+                        projectId = id,
+                        category = if (id != null && note.category != NoteCategory.ARCHIVE.name) {
+                            NoteCategory.PROJECT.name
+                        } else note.category
+                    )
+                }
+            )
+        }
 
         OutlinedTextField(
             value = note.title,

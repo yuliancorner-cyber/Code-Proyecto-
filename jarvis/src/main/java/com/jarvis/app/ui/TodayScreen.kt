@@ -64,6 +64,8 @@ import com.jarvis.app.logic.CheckIndex
 import com.jarvis.app.logic.DayProgress
 import com.jarvis.app.logic.Formats
 import com.jarvis.app.logic.HabitStats
+import com.jarvis.app.logic.ProjectLogic
+import com.jarvis.app.logic.ProjectStatus
 import com.jarvis.app.logic.TaskLists
 import com.jarvis.app.logic.Weather
 import com.jarvis.app.logic.WeatherApi
@@ -98,7 +100,8 @@ fun TodayScreen(
     onNewTask: () -> Unit,
     onOpenHabit: (Long) -> Unit,
     onEditRoutine: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenProject: (Long) -> Unit = {}
 ) {
     val day = today.toEpochDay()
     val is24 = is24Hour()
@@ -245,6 +248,22 @@ fun TodayScreen(
                 }
             }
 
+            // ------------------------------- Proyectos que vencen esta semana
+            val dueSoon = data.projects.filter { p ->
+                ProjectStatus.of(p.status) == ProjectStatus.ACTIVE &&
+                    (ProjectLogic.daysLeft(p, today) ?: Long.MAX_VALUE) <= 7
+            }.sortedBy { it.deadline }
+            if (dueSoon.isNotEmpty()) {
+                item(key = "projects-label") { SectionLabel("Projects due soon") }
+                item(key = "projects") {
+                    JarvisCard(padding = 8.dp) {
+                        for (project in dueSoon) {
+                            ProjectDueRow(project, data, today) { onOpenProject(project.id) }
+                        }
+                    }
+                }
+            }
+
             // ---------------------------------------------- Rutina de la manana
             item(key = "routine-label") {
                 SectionLabel("Morning routine") {
@@ -307,6 +326,7 @@ fun TodayScreen(
             items(pending, key = { "task-${it.id}" }) { task ->
                 TaskRow(
                     task = task,
+                    projectName = data.projectsById[task.projectId]?.let { ProjectLogic.title(it) },
                     subtasks = data.subtasks.filter { it.taskId == task.id },
                     today = today,
                     onToggle = { launchAction { AppGraph.repo.setTaskDone(task.id, it) } },
@@ -316,6 +336,7 @@ fun TodayScreen(
             items(doneToday, key = { "task-${it.id}" }) { task ->
                 TaskRow(
                     task = task,
+                    projectName = data.projectsById[task.projectId]?.let { ProjectLogic.title(it) },
                     subtasks = emptyList(),
                     today = today,
                     onToggle = { launchAction { AppGraph.repo.setTaskDone(task.id, it) } },

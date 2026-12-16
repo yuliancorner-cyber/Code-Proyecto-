@@ -6,6 +6,7 @@ import com.jarvis.app.logic.BriefingBuilder
 import com.jarvis.app.logic.BriefingInput
 import com.jarvis.app.logic.BriefingTask
 import com.jarvis.app.logic.HabitStats
+import com.jarvis.app.logic.ProjectLogic
 import com.jarvis.app.logic.TaskLists
 import com.jarvis.app.logic.Weather
 import kotlinx.coroutines.Dispatchers
@@ -56,7 +57,8 @@ object BriefingLoader {
                 routine = routine,
                 tasks = todayTasks,
                 overdue = overdue,
-                habits = habits
+                habits = habits,
+                projects = ProjectLogic.forBriefing(repo.projects.all(), tasks, today)
             )
         )
     }

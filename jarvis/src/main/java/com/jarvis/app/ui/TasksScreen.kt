@@ -44,6 +44,7 @@ import com.jarvis.app.data.Task
 import com.jarvis.app.logic.Days
 import com.jarvis.app.logic.Formats
 import com.jarvis.app.logic.Priority
+import com.jarvis.app.logic.ProjectLogic
 import com.jarvis.app.logic.Repeat
 import com.jarvis.app.logic.TaskLists
 import com.jarvis.app.logic.TaskSection
@@ -72,19 +73,21 @@ fun TasksScreen(
 ) {
     var showDone by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
-    var project by rememberSaveable { mutableStateOf<String?>(null) }
+    var project by rememberSaveable { mutableStateOf<Long?>(null) }
 
-    val projects = remember(data.tasks) {
-        data.tasks.filter { !it.done && it.project.isNotBlank() }.map { it.project }.distinct().sorted()
+    // Chips de filtro: los proyectos que tienen tareas pendientes.
+    val projects = remember(data.tasks, data.projects) {
+        val withTasks = data.tasks.filter { !it.done }.mapNotNull { it.projectId }.toSet()
+        ProjectLogic.sorted(data.projects).filter { it.id in withTasks }
     }
     // Si el proyecto elegido ya no tiene tareas, se quita el filtro.
-    val activeProject = project?.takeIf { it in projects }
+    val activeProject = project?.takeIf { id -> projects.any { it.id == id } }
 
-    val groups = remember(data.tasks, today, showDone, query, activeProject) {
+    val groups = remember(data.tasks, data.projects, today, showDone, query, activeProject) {
         val visible = data.tasks.filter {
             it.done == showDone &&
-                TaskLists.matches(it, query) &&
-                (activeProject == null || it.project == activeProject)
+                TaskLists.matches(it, query, data.projectsById[it.projectId]?.name.orEmpty()) &&
+                (activeProject == null || it.projectId == activeProject)
         }
         TaskLists.grouped(visible, today, includeDone = showDone)
     }
@@ -139,14 +142,14 @@ fun TasksScreen(
                             },
                             label = { Text("Completed") }
                         )
-                        for (name in projects) {
+                        for (p in projects) {
                             FilterChip(
-                                selected = activeProject == name,
+                                selected = activeProject == p.id,
                                 onClick = {
                                     showDone = false
-                                    project = if (activeProject == name) null else name
+                                    project = if (activeProject == p.id) null else p.id
                                 },
-                                label = { Text(name) }
+                                label = { Text(ProjectLogic.title(p)) }
                             )
                         }
                     }
@@ -191,6 +194,7 @@ fun TasksScreen(
                     TaskRow(
                         task = task,
                         subtasks = subtasksByTask[task.id].orEmpty(),
+                        projectName = data.projectsById[task.projectId]?.let { ProjectLogic.title(it) },
                         today = today,
                         onToggle = { launchAction { AppGraph.repo.setTaskDone(task.id, it) } },
                         onClick = { onOpenTask(task.id) }
@@ -222,6 +226,7 @@ internal fun TaskRow(
     task: Task,
     subtasks: List<Subtask>,
     today: LocalDate,
+    projectName: String? = null,
     onToggle: (Boolean) -> Unit,
     onClick: () -> Unit
 ) {
@@ -263,7 +268,7 @@ internal fun TaskRow(
 
                 val priority = Priority.of(task.priority)
                 val repeat = Repeat.of(task.repeat)
-                val hasTags = priority != Priority.NONE || task.project.isNotBlank() ||
+                val hasTags = priority != Priority.NONE || !projectName.isNullOrBlank() ||
                     repeat != Repeat.NONE || subtasks.isNotEmpty()
                 if (hasTags && !task.done) {
                     FlowRow(
@@ -272,7 +277,7 @@ internal fun TaskRow(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         if (priority != Priority.NONE) Tag("${priority.label} priority", dot = priorityColor(priority))
-                        if (task.project.isNotBlank()) Tag(task.project.trim())
+                        if (!projectName.isNullOrBlank()) Tag(projectName)
                         if (repeat != Repeat.NONE) Tag(repeatLabel(repeat, task.repeatDays))
                         if (subtasks.isNotEmpty()) Tag("${subtasks.count { it.done }}/${subtasks.size} steps")
                     }

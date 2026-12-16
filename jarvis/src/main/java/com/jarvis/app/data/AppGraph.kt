@@ -30,12 +30,13 @@ object AppGraph {
             val tasks = combine(repo.tasks.observeAll(), repo.tasks.observeSubtasks(), ::Pair)
             val habits = combine(repo.habits.observeAll(), repo.habits.observeChecks(), ::Pair)
             val routine = combine(repo.routine.observeSteps(), repo.routine.observeAllChecks(), ::Pair)
-            combine(tasks, habits, routine, repo.notes.observeAll()) { t, h, r, notes ->
+            combine(tasks, habits, routine, repo.notes.observeAll(), repo.projects.observeAll()) { t, h, r, notes, projects ->
                 AppData(
                     tasks = t.first, subtasks = t.second,
                     habits = h.first, habitChecks = h.second,
                     routineSteps = r.first, routineChecks = r.second,
-                    notes = notes
+                    notes = notes,
+                    projects = projects
                 )
             }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
         }
@@ -103,5 +104,9 @@ data class AppData(
     val habitChecks: List<HabitCheck> = emptyList(),
     val routineSteps: List<RoutineStep> = emptyList(),
     val routineChecks: List<RoutineCheck> = emptyList(),
-    val notes: List<Note> = emptyList()
-)
+    val notes: List<Note> = emptyList(),
+    val projects: List<Project> = emptyList()
+) {
+    /** id -> proyecto, para mostrar el nombre del proyecto de una tarea o nota. */
+    val projectsById: Map<Long, Project> by lazy { projects.associateBy { it.id } }
+}

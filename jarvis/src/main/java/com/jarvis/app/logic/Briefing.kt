@@ -25,7 +25,9 @@ data class BriefingInput(
     val tasks: List<BriefingTask>,
     val overdue: Int,
     /** Habitos que tocan hoy. */
-    val habits: Int
+    val habits: Int,
+    /** Proyectos activos que vencen pronto o ya vencieron (ver ProjectLogic.forBriefing). */
+    val projects: List<BriefingProject> = emptyList()
 )
 
 /** El resumen: un saludo y varias frases. Lo mismo se muestra y se lee en voz alta. */
@@ -78,6 +80,8 @@ object BriefingBuilder {
         routineLine(input.routine)?.let { lines += it }
         lines += taskLines(input.tasks)
 
+        lines += projectLines(input.projects)
+
         if (input.overdue == 1) lines += "You also have one overdue task waiting."
         if (input.overdue > 1) lines += "You also have ${input.overdue} overdue tasks waiting."
 
@@ -129,6 +133,22 @@ object BriefingBuilder {
         if (rest > 0) lines += "Plus $rest more on your list."
         return lines
     }
+
+    /** Como mucho se mencionan estos proyectos, para que el resumen no se alargue. */
+    const val MAX_SPOKEN_PROJECTS = 2
+
+    /** "Your project Thesis is due in 2 days, and it's 60 percent done." */
+    private fun projectLines(projects: List<BriefingProject>): List<String> =
+        projects.take(MAX_SPOKEN_PROJECTS).map { p ->
+            val due = when {
+                p.daysLeft < -1 -> "is overdue by ${-p.daysLeft} days"
+                p.daysLeft == -1L -> "is overdue by one day"
+                p.daysLeft == 0L -> "is due today"
+                p.daysLeft == 1L -> "is due tomorrow"
+                else -> "is due in ${p.daysLeft} days"
+            }
+            "Your project ${p.name} $due, and it's ${p.percent} percent done."
+        }
 
     /** "14 degrees" / "minus 3 degrees" (el motor de voz lee mal el signo "-"). */
     private fun spokenDegrees(celsius: Double, fahrenheit: Boolean): String {

@@ -114,15 +114,23 @@ class ScreensTest {
             .putString("city", "4.60971,-74.08175")
             .apply()
 
+        val university = repo.saveProject(
+            com.jarvis.app.data.Project(name = "University", emoji = "🎓", outcome = "Pass the semester", deadline = day + 2)
+        )
+        val finances = repo.saveProject(com.jarvis.app.data.Project(name = "Finances", emoji = "💰"))
+        repo.saveProject(com.jarvis.app.data.Project(name = "Trip to Cartagena", emoji = "✈️", deadline = day + 40))
+        repo.saveTask(Task(title = "Submit essay draft", projectId = university, done = false, dueDate = day + 1), emptyList())
+        val doneId = repo.saveTask(Task(title = "Choose topic", projectId = university), emptyList())
+        repo.setTaskDone(doneId, true)
         repo.saveTask(
             Task(
                 title = "Study calculus", dueDate = day, dueMinutes = 8 * 60, location = "the library",
-                firstStep = "Open the notebook", priority = 3, project = "University",
+                firstStep = "Open the notebook", priority = 3, projectId = university,
                 repeat = "WEEKDAYS", reminderBefore = 10
             ),
             listOf(Subtask(taskId = 0, title = "Chapter 3", done = true), Subtask(taskId = 0, title = "Exercises"))
         )
-        repo.saveTask(Task(title = "Call the bank", dueDate = day, dueMinutes = 15 * 60, priority = 2, project = "Finances"), emptyList())
+        repo.saveTask(Task(title = "Call the bank", dueDate = day, dueMinutes = 15 * 60, priority = 2, projectId = finances), emptyList())
         val done = repo.saveTask(Task(title = "Buy groceries", dueDate = day), emptyList())
         repo.setTaskDone(done, true)
         repo.saveTask(Task(title = "Renew my ID", dueDate = day - 2, location = "downtown", priority = 1), emptyList())
@@ -145,7 +153,7 @@ class ScreensTest {
         repo.setRoutineDone(repo.routine.steps()[0].id, day, true)
         repo.setRoutineDone(repo.routine.steps()[1].id, day, true)
 
-        repo.saveNote(Note(title = "Thesis outline", body = "Intro, method, results.", takeaway = "Start with the method chapter.", category = "PROJECT", pinned = true))
+        repo.saveNote(Note(title = "Thesis outline", body = "Intro, method, results.", takeaway = "Start with the method chapter.", category = "PROJECT", pinned = true, projectId = university))
         repo.saveNote(Note(body = "Idea: record a 1-minute voice memo after every lecture."))
         repo.saveNote(Note(title = "Workout plan", body = "Push, pull, legs.", category = "AREA"))
     }
@@ -215,6 +223,29 @@ class ScreensTest {
                 AppGraph.repo.habits.check(diary.id, day) != null
             }
         }
+    }
+
+    @Test
+    fun `projects list and project detail`() {
+        fillSampleData()
+        show { JarvisRoot() }
+        waitForText("Call the bank")
+        // En Today aparece el proyecto que vence pronto.
+        waitForText("Projects due soon".uppercase())
+
+        openTab("Brain")
+        waitForText("Thesis outline")
+        compose.onNodeWithText("Projects 3").performClick()
+        waitForText("🎓 University")
+        compose.onNodeWithText("Due in 2 days").assertIsDisplayed()
+        compose.onNodeWithText("1 of 2 tasks · 50%").assertIsDisplayed()
+        shot("11-projects")
+
+        compose.onNodeWithText("🎓 University").performClick()
+        waitForText("DONE WHEN")
+        compose.onNodeWithText("Pass the semester").assertIsDisplayed()
+        compose.onNodeWithText("NEXT ACTION").assertIsDisplayed()
+        shot("12-project-detail")
     }
 
     @Test

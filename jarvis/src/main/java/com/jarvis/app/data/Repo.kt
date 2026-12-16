@@ -3,6 +3,8 @@ package com.jarvis.app.data
 import android.content.Context
 import androidx.room.withTransaction
 import com.jarvis.app.logic.HabitStats
+import com.jarvis.app.logic.NoteCategory
+import com.jarvis.app.logic.ProjectStatus
 import com.jarvis.app.logic.Recurrence
 import com.jarvis.app.logic.Repeat
 import com.jarvis.app.reminders.CheckIns
@@ -20,6 +22,7 @@ class Repo(private val context: Context, private val db: AppDatabase) {
     val habits: HabitDao = db.habitDao()
     val routine: RoutineDao = db.routineDao()
     val notes: NoteDao = db.noteDao()
+    val projects: ProjectDao = db.projectDao()
 
     private fun now() = System.currentTimeMillis()
     private suspend fun syncReminders() = ReminderScheduler.sync(context)
@@ -199,6 +202,52 @@ class Repo(private val context: Context, private val db: AppDatabase) {
 
     suspend fun deleteNote(id: Long) = notes.delete(id)
 
+    // ---------------------------------------------------------- Proyectos
+
+    /** Crea o actualiza un proyecto. Devuelve su id. */
+    suspend fun saveProject(project: Project): Long {
+        val clean = project.copy(name = project.name.trim(), emoji = project.emoji.trim(), outcome = project.outcome.trim())
+        return if (clean.id == 0L) {
+            projects.insert(clean.copy(createdAt = now(), position = projects.nextPosition()))
+        } else {
+            val stored = projects.byId(clean.id)
+            projects.update(clean.copy(position = stored?.position ?: clean.position))
+            clean.id
+        }
+    }
+
+    /**
+     * Cambia el estado. Al terminarlo, sus notas pasan al Archivo (metodo
+     * PARA); si se reactiva, vuelven a Projects.
+     */
+    suspend fun setProjectStatus(id: Long, status: ProjectStatus) {
+        db.withTransaction {
+            val project = projects.byId(id) ?: return@withTransaction
+            val wasDone = ProjectStatus.of(project.status) == ProjectStatus.DONE
+            projects.update(
+                project.copy(
+                    status = status.name,
+                    doneAt = if (status == ProjectStatus.DONE) (project.doneAt ?: now()) else null
+                )
+            )
+            if (status == ProjectStatus.DONE && !wasDone) {
+                notes.moveProjectNotes(id, NoteCategory.PROJECT.name, NoteCategory.ARCHIVE.name)
+            } else if (status != ProjectStatus.DONE && wasDone) {
+                notes.moveProjectNotes(id, NoteCategory.ARCHIVE.name, NoteCategory.PROJECT.name)
+            }
+        }
+    }
+
+    /** Borra el proyecto. Sus tareas y notas NO se borran: quedan sin proyecto. */
+    suspend fun deleteProject(id: Long) {
+        db.withTransaction {
+            tasks.unlinkProject(id)
+            notes.unlinkProject(id)
+            projects.delete(id)
+        }
+        syncReminders()
+    }
+
     // --------------------------------------------------- Copia de seguridad
 
     suspend fun exportData(settings: Settings): BackupData = db.withTransaction {
@@ -210,7 +259,8 @@ class Repo(private val context: Context, private val db: AppDatabase) {
             habitChecks = habits.allChecks(),
             routineSteps = routine.steps(),
             routineChecks = routine.allChecks(),
-            notes = notes.all()
+            notes = notes.all(),
+            projects = projects.all()
         )
     }
 
@@ -222,6 +272,7 @@ class Repo(private val context: Context, private val db: AppDatabase) {
             habits.deleteAll()
             routine.deleteAllSteps()
             notes.deleteAll()
+            projects.deleteAll()
 
             tasks.insertAll(data.tasks)
             tasks.insertSubtasks(data.subtasks)
@@ -230,6 +281,7 @@ class Repo(private val context: Context, private val db: AppDatabase) {
             routine.insertSteps(data.routineSteps)
             routine.putChecks(data.routineChecks)
             notes.insertAll(data.notes)
+            projects.insertAll(data.projects)
         }
         syncReminders()
     }

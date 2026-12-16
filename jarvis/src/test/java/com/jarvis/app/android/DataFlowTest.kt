@@ -9,9 +9,11 @@ import com.jarvis.app.data.AppGraph
 import com.jarvis.app.data.BackupCodec
 import com.jarvis.app.data.Habit
 import com.jarvis.app.data.Note
+import com.jarvis.app.data.Project
 import com.jarvis.app.data.Subtask
 import com.jarvis.app.data.Task
 import com.jarvis.app.logic.Days
+import com.jarvis.app.logic.ProjectStatus
 import com.jarvis.app.reminders.ReminderScheduler
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -186,6 +188,50 @@ class DataFlowTest {
         assertEquals("PROJECT", edited.category)
         assertEquals(note.createdAt, edited.createdAt)
         assertTrue(edited.updatedAt >= note.updatedAt)
+    }
+
+    // ------------------------------------------------------------ Proyectos
+
+    @Test
+    fun `finishing a project archives its notes and reopening brings them back`() = runBlocking {
+        val id = repo.saveProject(Project(name = "  Thesis ", outcome = " Submitted "))
+        val stored = repo.projects.byId(id)!!
+        assertEquals("Thesis", stored.name)
+        assertEquals("Submitted", stored.outcome)
+        assertTrue(stored.createdAt > 0)
+
+        val note = repo.saveNote(Note(title = "Sources", category = "PROJECT", projectId = id))
+        val loose = repo.saveNote(Note(title = "Unrelated", category = "PROJECT"))
+        repo.setProjectStatus(id, ProjectStatus.DONE)
+        assertEquals("DONE", repo.projects.byId(id)!!.status)
+        assertNotNull(repo.projects.byId(id)!!.doneAt)
+        assertEquals("ARCHIVE", repo.notes.byId(note)!!.category)
+        assertEquals("PROJECT", repo.notes.byId(loose)!!.category)
+
+        repo.setProjectStatus(id, ProjectStatus.ACTIVE)
+        assertNull(repo.projects.byId(id)!!.doneAt)
+        assertEquals("PROJECT", repo.notes.byId(note)!!.category)
+    }
+
+    @Test
+    fun `deleting a project keeps its tasks and notes`() = runBlocking {
+        val id = repo.saveProject(Project(name = "Trip"))
+        val task = repo.saveTask(Task(title = "Book flights", projectId = id), emptyList())
+        val note = repo.saveNote(Note(title = "Ideas", projectId = id))
+        repo.deleteProject(id)
+        assertNull(repo.projects.byId(id))
+        assertNull(repo.tasks.byId(task)!!.projectId)
+        assertNull(repo.notes.byId(note)!!.projectId)
+    }
+
+    @Test
+    fun `editing a project keeps its place in the list`() = runBlocking {
+        val a = repo.saveProject(Project(name = "A"))
+        val b = repo.saveProject(Project(name = "B"))
+        assertEquals(listOf(0, 1), repo.projects.all().map { it.position })
+        repo.saveProject(repo.projects.byId(a)!!.copy(name = "A2", position = 99))
+        assertEquals(listOf("A2", "B"), repo.projects.all().map { it.name })
+        assertEquals(b, repo.projects.all().last().id)
     }
 
     // ------------------------------------------------- Alarma y recordatorios

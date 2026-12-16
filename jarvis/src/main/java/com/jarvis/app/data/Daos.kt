@@ -57,6 +57,10 @@ interface TaskDao {
 
     @Query("UPDATE subtasks SET done = :done WHERE id = :id")
     suspend fun setSubtaskDone(id: Long, done: Boolean)
+
+    /** Al borrar un proyecto, sus tareas quedan sin proyecto (no se borran). */
+    @Query("UPDATE tasks SET projectId = NULL WHERE projectId = :projectId")
+    suspend fun unlinkProject(projectId: Long)
 }
 
 @Dao
@@ -180,4 +184,41 @@ interface NoteDao {
 
     @Query("DELETE FROM notes")
     suspend fun deleteAll()
+
+    @Query("UPDATE notes SET projectId = NULL WHERE projectId = :projectId")
+    suspend fun unlinkProject(projectId: Long)
+
+    /** Mueve las notas de un proyecto a otra categoria (p. ej. al terminarlo, a ARCHIVE). */
+    @Query("UPDATE notes SET category = :category WHERE projectId = :projectId AND category = :from")
+    suspend fun moveProjectNotes(projectId: Long, from: String, category: String)
+}
+
+@Dao
+interface ProjectDao {
+    @Query("SELECT * FROM projects ORDER BY position, id")
+    fun observeAll(): Flow<List<Project>>
+
+    @Query("SELECT * FROM projects ORDER BY position, id")
+    suspend fun all(): List<Project>
+
+    @Query("SELECT * FROM projects WHERE id = :id")
+    suspend fun byId(id: Long): Project?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(project: Project): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(projects: List<Project>)
+
+    @Update
+    suspend fun update(project: Project)
+
+    @Query("DELETE FROM projects WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM projects")
+    suspend fun deleteAll()
+
+    @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM projects")
+    suspend fun nextPosition(): Int
 }

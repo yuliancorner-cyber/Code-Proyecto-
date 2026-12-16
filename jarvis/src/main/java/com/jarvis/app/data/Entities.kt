@@ -18,7 +18,7 @@ import androidx.room.PrimaryKey
  * Una tarea. Sigue la "intencion de implementacion" de James Clear:
  * "I will [BEHAVIOR] at [TIME] in [LOCATION]" -> titulo + fecha/hora + lugar.
  */
-@Entity(tableName = "tasks")
+@Entity(tableName = "tasks", indices = [Index("projectId")])
 data class Task(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     /** QUE voy a hacer ("Call the bank"). */
@@ -33,8 +33,13 @@ data class Task(
     val firstStep: String = "",
     /** 0 = sin prioridad, 1 = baja, 2 = media, 3 = alta. */
     val priority: Int = 0,
-    /** Proyecto o area a la que pertenece (texto libre). */
+    /**
+     * Texto libre de la version 0.1/0.2. Desde la v0.3 se usa [projectId];
+     * la migracion convierte estos textos en proyectos y deja esto vacio.
+     */
     val project: String = "",
+    /** Proyecto al que pertenece (ver [Project]), o null. */
+    val projectId: Long? = null,
     /** Nombre de [com.jarvis.app.logic.Repeat]. */
     val repeat: String = "NONE",
     /** Dias de la semana para la repeticion semanal (mascara de bits). */
@@ -106,7 +111,12 @@ data class Habit(
      * Columna nueva en la version 2 de la base de datos (ver AppDatabase).
      */
     @ColumnInfo(defaultValue = "1")
-    val askInCheckIns: Boolean = true
+    val askInCheckIns: Boolean = true,
+    /**
+     * Privado: nunca se envia a la IA (version 3 de la base de datos).
+     */
+    @ColumnInfo(defaultValue = "0")
+    val aiPrivate: Boolean = false
 ) {
     companion object {
         const val CUE_TIME = "TIME"
@@ -164,7 +174,7 @@ data class RoutineCheck(
  * Forte (ver [com.jarvis.app.logic.NoteCategory]); lo recien capturado entra
  * en INBOX y se organiza despues.
  */
-@Entity(tableName = "notes")
+@Entity(tableName = "notes", indices = [Index("projectId")])
 data class Note(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String = "",
@@ -174,5 +184,27 @@ data class Note(
     val category: String = "INBOX",
     val pinned: Boolean = false,
     val createdAt: Long = 0,
-    val updatedAt: Long = 0
+    val updatedAt: Long = 0,
+    /** Proyecto al que pertenece la nota (categoria Projects), o null. */
+    val projectId: Long? = null
+)
+
+/**
+ * Un proyecto (la "P" del metodo PARA): un esfuerzo con un resultado claro y,
+ * si se puede, una fecha limite. Agrupa tareas y notas.
+ */
+@Entity(tableName = "projects")
+data class Project(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val emoji: String = "",
+    /** Como sabre que termine ("Thesis submitted to the university"). */
+    val outcome: String = "",
+    /** Fecha limite (epochDay), o null. */
+    val deadline: Long? = null,
+    /** Nombre de [com.jarvis.app.logic.ProjectStatus]: ACTIVE, PAUSED o DONE. */
+    val status: String = "ACTIVE",
+    val createdAt: Long = 0,
+    val doneAt: Long? = null,
+    val position: Int = 0
 )

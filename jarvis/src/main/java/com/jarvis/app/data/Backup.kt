@@ -1,6 +1,7 @@
 package com.jarvis.app.data
 
 import com.jarvis.app.logic.CheckInLogic
+import com.jarvis.app.logic.ProjectLogic
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -13,7 +14,8 @@ data class BackupData(
     val habitChecks: List<HabitCheck>,
     val routineSteps: List<RoutineStep>,
     val routineChecks: List<RoutineCheck>,
-    val notes: List<Note>
+    val notes: List<Note>,
+    val projects: List<Project> = emptyList()
 )
 
 /**
@@ -25,7 +27,7 @@ data class BackupData(
  */
 object BackupCodec {
     const val FORMAT = "jarvis-backup"
-    const val VERSION = 1
+    const val VERSION = 2
 
     fun encode(data: BackupData): String {
         val root = JSONObject()
@@ -45,6 +47,7 @@ object BackupCodec {
             JSONObject().put("stepId", it.stepId).put("date", it.date)
         }))
         root.put("notes", JSONArray(data.notes.map(::note)))
+        root.put("projects", JSONArray(data.projects.map(::project)))
         return root.toString(2)
     }
 
@@ -59,9 +62,19 @@ object BackupCodec {
         require(root.optInt("version", 0) in 1..VERSION) {
             "This backup was made with a newer version of JARVIS."
         }
+        var tasks = root.getJSONArray("tasks").objects().map(::task)
+        val projects = if (root.has("projects")) {
+            root.getJSONArray("projects").objects().map(::project)
+        } else {
+            // Copia de la version 1: los proyectos eran texto en las tareas.
+            // Esa copia no trae ningun proyecto, asi que los ids empiezan en 1.
+            val (legacy, linked) = ProjectLogic.fromLegacy(tasks, nextId = 1, createdAt = 0)
+            tasks = linked
+            legacy
+        }
         return BackupData(
             settings = settings(root.getJSONObject("settings")),
-            tasks = root.getJSONArray("tasks").objects().map(::task),
+            tasks = tasks,
             subtasks = root.getJSONArray("subtasks").objects().map(::subtask),
             habits = root.getJSONArray("habits").objects().map(::habit),
             habitChecks = root.getJSONArray("habitChecks").objects().map {
@@ -73,7 +86,8 @@ object BackupCodec {
             routineChecks = root.getJSONArray("routineChecks").objects().map {
                 RoutineCheck(it.getLong("stepId"), it.getLong("date"))
             },
-            notes = root.getJSONArray("notes").objects().map(::note)
+            notes = root.getJSONArray("notes").objects().map(::note),
+            projects = projects
         )
     }
 
@@ -144,6 +158,7 @@ object BackupCodec {
         .put("firstStep", t.firstStep)
         .put("priority", t.priority)
         .put("project", t.project)
+        .putOpt("projectId", t.projectId)
         .put("repeat", t.repeat)
         .put("repeatDays", t.repeatDays)
         .putOpt("reminderBefore", t.reminderBefore)
@@ -162,6 +177,7 @@ object BackupCodec {
         firstStep = o.optString("firstStep", ""),
         priority = o.optInt("priority", 0),
         project = o.optString("project", ""),
+        projectId = o.longOrNull("projectId"),
         repeat = o.optString("repeat", "NONE"),
         repeatDays = o.optInt("repeatDays", 0),
         reminderBefore = o.intOrNull("reminderBefore"),
@@ -200,6 +216,7 @@ object BackupCodec {
         .put("position", h.position)
         .put("archived", h.archived)
         .put("askInCheckIns", h.askInCheckIns)
+        .put("aiPrivate", h.aiPrivate)
 
     private fun habit(o: JSONObject): Habit = Habit(
         id = o.getLong("id"),
@@ -217,7 +234,8 @@ object BackupCodec {
         reminderMinutes = o.intOrNull("reminderMinutes"),
         position = o.optInt("position", 0),
         archived = o.optBoolean("archived", false),
-        askInCheckIns = o.optBoolean("askInCheckIns", true)
+        askInCheckIns = o.optBoolean("askInCheckIns", true),
+        aiPrivate = o.optBoolean("aiPrivate", false)
     )
 
     private fun note(n: Note): JSONObject = JSONObject()
@@ -229,6 +247,7 @@ object BackupCodec {
         .put("pinned", n.pinned)
         .put("createdAt", n.createdAt)
         .put("updatedAt", n.updatedAt)
+        .putOpt("projectId", n.projectId)
 
     private fun note(o: JSONObject): Note = Note(
         id = o.getLong("id"),
@@ -238,6 +257,30 @@ object BackupCodec {
         category = o.optString("category", "INBOX"),
         pinned = o.optBoolean("pinned", false),
         createdAt = o.optLong("createdAt", 0),
-        updatedAt = o.optLong("updatedAt", 0)
+        updatedAt = o.optLong("updatedAt", 0),
+        projectId = o.longOrNull("projectId")
+    )
+
+    private fun project(p: Project): JSONObject = JSONObject()
+        .put("id", p.id)
+        .put("name", p.name)
+        .put("emoji", p.emoji)
+        .put("outcome", p.outcome)
+        .putOpt("deadline", p.deadline)
+        .put("status", p.status)
+        .put("createdAt", p.createdAt)
+        .putOpt("doneAt", p.doneAt)
+        .put("position", p.position)
+
+    private fun project(o: JSONObject): Project = Project(
+        id = o.getLong("id"),
+        name = o.getString("name"),
+        emoji = o.optString("emoji", ""),
+        outcome = o.optString("outcome", ""),
+        deadline = o.longOrNull("deadline"),
+        status = o.optString("status", "ACTIVE"),
+        createdAt = o.optLong("createdAt", 0),
+        doneAt = o.longOrNull("doneAt"),
+        position = o.optInt("position", 0)
     )
 }

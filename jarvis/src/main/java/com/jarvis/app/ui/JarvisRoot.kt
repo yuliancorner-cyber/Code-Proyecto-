@@ -46,12 +46,14 @@ enum class Tab(val label: String, val icon: ImageVector) {
     SETTINGS("Settings", Icons.Rounded.Settings)
 }
 
-/** Pantallas que se abren ENCIMA de las pestanas (editores). */
+/** Pantallas que se abren ENCIMA de las pestanas (editores y detalles). */
 private sealed interface Overlay {
-    data class TaskEdit(val id: Long?, val presetToday: Boolean) : Overlay
+    data class TaskEdit(val id: Long?, val presetToday: Boolean, val projectId: Long? = null) : Overlay
     data class HabitEdit(val id: Long?) : Overlay
-    data class NoteEdit(val id: Long?, val category: NoteCategory) : Overlay
+    data class NoteEdit(val id: Long?, val category: NoteCategory, val projectId: Long? = null) : Overlay
     data object Routine : Overlay
+    data class ProjectView(val id: Long) : Overlay
+    data class ProjectEdit(val id: Long?) : Overlay
 }
 
 /**
@@ -75,26 +77,48 @@ fun JarvisRoot() {
         val today = rememberToday()
 
         var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
-        var overlay by remember { mutableStateOf<Overlay?>(null) }
-        val close = { overlay = null }
+        // Pila de pantallas abiertas encima de las pestanas: "atras" cierra la
+        // de arriba (p. ej. tarea abierta desde un proyecto -> vuelve al proyecto).
+        var stack by remember { mutableStateOf(listOf<Overlay>()) }
+        val open: (Overlay) -> Unit = { stack = stack + it }
+        val close = { stack = stack.dropLast(1) }
 
-        when (val current = overlay) {
+        when (val current = stack.lastOrNull()) {
             is Overlay.TaskEdit -> TaskEditorScreen(
                 taskId = current.id,
                 presetToday = current.presetToday,
                 today = today,
-                projects = remember(data.tasks) {
-                    data.tasks.map { it.project.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
-                },
-                onClose = close
+                projects = data.projects,
+                onClose = close,
+                presetProjectId = current.projectId
             )
             is Overlay.HabitEdit -> HabitEditorScreen(habitId = current.id, onClose = close)
             is Overlay.NoteEdit -> NoteEditorScreen(
                 noteId = current.id,
                 initialCategory = current.category,
-                onClose = close
+                onClose = close,
+                presetProjectId = current.projectId,
+                projects = data.projects
             )
             Overlay.Routine -> RoutineEditorScreen(steps = data.routineSteps, onClose = close)
+            is Overlay.ProjectView -> ProjectScreen(
+                projectId = current.id,
+                data = data,
+                today = today,
+                onBack = close,
+                onEdit = { open(Overlay.ProjectEdit(current.id)) },
+                onOpenTask = { open(Overlay.TaskEdit(it, presetToday = false)) },
+                onNewTask = { open(Overlay.TaskEdit(null, presetToday = false, projectId = current.id)) },
+                onOpenNote = { open(Overlay.NoteEdit(it, NoteCategory.PROJECT)) },
+                onNewNote = { open(Overlay.NoteEdit(null, NoteCategory.PROJECT, projectId = current.id)) }
+            )
+            is Overlay.ProjectEdit -> ProjectEditorScreen(
+                projectId = current.id,
+                today = today,
+                onClose = close,
+                // Al borrarlo se cierran el editor y el detalle.
+                onDeleted = { stack = stack.filterNot { it is Overlay.ProjectView && it.id == current.id }.dropLast(1) }
+            )
             null -> {
                 // En cualquier pestana que no sea la primera, "atras" vuelve a Today.
                 BackHandler(enabled = tab != Tab.TODAY) { tab = Tab.TODAY }
@@ -130,33 +154,37 @@ fun JarvisRoot() {
                                 data = data,
                                 settings = settings,
                                 today = today,
-                                onOpenTask = { overlay = Overlay.TaskEdit(it, presetToday = false) },
-                                onNewTask = { overlay = Overlay.TaskEdit(null, presetToday = true) },
-                                onOpenHabit = { overlay = Overlay.HabitEdit(it) },
-                                onEditRoutine = { overlay = Overlay.Routine },
-                                onOpenSettings = { tab = Tab.SETTINGS }
+                                onOpenTask = { open(Overlay.TaskEdit(it, presetToday = false)) },
+                                onNewTask = { open(Overlay.TaskEdit(null, presetToday = true)) },
+                                onOpenHabit = { open(Overlay.HabitEdit(it)) },
+                                onEditRoutine = { open(Overlay.Routine) },
+                                onOpenSettings = { tab = Tab.SETTINGS },
+                                onOpenProject = { open(Overlay.ProjectView(it)) }
                             )
                             Tab.TASKS -> TasksScreen(
                                 data = data,
                                 today = today,
-                                onOpenTask = { overlay = Overlay.TaskEdit(it, presetToday = false) },
-                                onNewTask = { overlay = Overlay.TaskEdit(null, presetToday = false) }
+                                onOpenTask = { open(Overlay.TaskEdit(it, presetToday = false)) },
+                                onNewTask = { open(Overlay.TaskEdit(null, presetToday = false)) }
                             )
                             Tab.HABITS -> HabitsScreen(
                                 data = data,
                                 today = today,
-                                onOpenHabit = { overlay = Overlay.HabitEdit(it) },
-                                onNewHabit = { overlay = Overlay.HabitEdit(null) }
+                                onOpenHabit = { open(Overlay.HabitEdit(it)) },
+                                onNewHabit = { open(Overlay.HabitEdit(null)) }
                             )
                             Tab.BRAIN -> BrainScreen(
                                 data = data,
-                                onOpenNote = { overlay = Overlay.NoteEdit(it, NoteCategory.INBOX) },
-                                onNewNote = { overlay = Overlay.NoteEdit(null, it) }
+                                today = today,
+                                onOpenNote = { open(Overlay.NoteEdit(it, NoteCategory.INBOX)) },
+                                onNewNote = { open(Overlay.NoteEdit(null, it)) },
+                                onOpenProject = { open(Overlay.ProjectView(it)) },
+                                onNewProject = { open(Overlay.ProjectEdit(null)) }
                             )
                             Tab.SETTINGS -> SettingsScreen(
                                 data = data,
                                 settings = settings,
-                                onEditRoutine = { overlay = Overlay.Routine }
+                                onEditRoutine = { open(Overlay.Routine) }
                             )
                         }
                     }

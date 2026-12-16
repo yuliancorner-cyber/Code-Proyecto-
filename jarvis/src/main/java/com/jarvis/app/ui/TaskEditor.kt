@@ -13,10 +13,10 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +39,10 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.jarvis.app.data.AppGraph
 import com.jarvis.app.data.Subtask
+import com.jarvis.app.data.Project
 import com.jarvis.app.data.Task
+import com.jarvis.app.logic.ProjectLogic
+import com.jarvis.app.logic.ProjectStatus
 import com.jarvis.app.logic.Formats
 import com.jarvis.app.logic.Intention
 import com.jarvis.app.logic.Priority
@@ -60,6 +64,7 @@ import com.jarvis.app.ui.theme.Cyan
 import com.jarvis.app.ui.theme.Danger
 import com.jarvis.app.ui.theme.TextPrimary
 import com.jarvis.app.ui.theme.TextSecondary
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /**
@@ -71,19 +76,30 @@ import java.time.LocalDate
  *
  * @param taskId id de la tarea a editar, o null para una nueva.
  * @param presetToday si es nueva, empieza con la fecha de hoy.
+ * @param presetProjectId si es nueva, el proyecto al que pertenece (o null).
+ * @param projects todos los proyectos, para elegir a cual pertenece.
  */
 @Composable
 fun TaskEditorScreen(
     taskId: Long?,
     presetToday: Boolean,
     today: LocalDate,
-    projects: List<String>,
-    onClose: () -> Unit
+    projects: List<Project>,
+    onClose: () -> Unit,
+    presetProjectId: Long? = null
 ) {
     var loaded by remember { mutableStateOf(taskId == null) }
     var task by remember {
-        mutableStateOf(Task(title = "", dueDate = if (presetToday) today.toEpochDay() else null))
+        mutableStateOf(
+            Task(
+                title = "",
+                dueDate = if (presetToday) today.toEpochDay() else null,
+                projectId = presetProjectId
+            )
+        )
     }
+    val scope = rememberCoroutineScope()
+    var newProject by remember { mutableStateOf(false) }
     var subtasks by remember { mutableStateOf(listOf<Subtask>()) }
 
     // Al editar, se cargan los datos guardados una sola vez.
@@ -234,26 +250,23 @@ fun TaskEditorScreen(
             }
         }
 
-        FieldLabel("Project or area")
-        OutlinedTextField(
-            value = task.project,
-            onValueChange = { task = task.copy(project = it) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("University, Health, Home…") },
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-            singleLine = true
-        )
-        val suggestions = projects.filter { !it.equals(task.project.trim(), ignoreCase = true) }
-        if (suggestions.isNotEmpty()) {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                for (name in suggestions) {
-                    AssistChip(onClick = { task = task.copy(project = name) }, label = { Text(name) })
-                }
-            }
+        FieldLabel("Project")
+        // Proyectos para elegir: los no terminados, y el actual aunque lo este.
+        val choices = projects.filter {
+            ProjectStatus.of(it.status) != ProjectStatus.DONE || it.id == task.projectId
         }
+        ChoiceRow(
+            label = "Project",
+            value = task.projectId?.let { id -> projects.firstOrNull { it.id == id } }
+                ?.let { ProjectLogic.title(it) } ?: "None",
+            options = listOf<Pair<Long?, String>>(null to "None") +
+                choices.map { it.id to ProjectLogic.title(it) } +
+                (NEW_PROJECT to "New project…"),
+            onSelect = { id ->
+                if (id == NEW_PROJECT) newProject = true else task = task.copy(projectId = id)
+            },
+            icon = Icons.Rounded.Folder
+        )
 
         FieldLabel("Repeat and remind")
         ChoiceRow(
@@ -364,6 +377,23 @@ fun TaskEditorScreen(
             }
         )
     }
+    if (newProject) {
+        TextDialog(
+            title = "New project",
+            initial = "",
+            hint = "A goal with a clear finish, e.g. Thesis",
+            onConfirm = { name ->
+                newProject = false
+                if (name.isNotBlank()) {
+                    scope.launch {
+                        val id = AppGraph.repo.saveProject(Project(name = name))
+                        task = task.copy(projectId = id)
+                    }
+                }
+            },
+            onDismiss = { newProject = false }
+        )
+    }
     if (confirmDelete && taskId != null) {
         ConfirmDialog(
             title = "Delete this task?",
@@ -377,3 +407,6 @@ fun TaskEditorScreen(
         )
     }
 }
+
+/** Opcion especial de la lista de proyectos: crear uno nuevo. */
+private const val NEW_PROJECT = -1L
