@@ -23,6 +23,12 @@ class BootReceiver : BroadcastReceiver() {
             try {
                 AlarmScheduler.schedule(context)
                 ReminderScheduler.sync(context)
+                // Android no deja usar el microfono al encender: se avisa para abrir la app.
+                if (intent.action != Intent.ACTION_TIME_CHANGED && intent.action != Intent.ACTION_TIMEZONE_CHANGED &&
+                    com.jarvis.app.voice.WakeWordService.canListen(context)
+                ) {
+                    com.jarvis.app.voice.WakeWordService.showRestartHint(context)
+                }
             } finally {
                 pending.finish()
             }

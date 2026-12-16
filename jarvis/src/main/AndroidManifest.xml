@@ -38,6 +38,11 @@
          primera vez que tocas el microfono. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- "Hey Jarvis": servicio en primer plano que escucha el microfono, y permiso
+         para abrir la ventana de voz encima de otras apps al oir la frase. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
     <!-- Desde Android 11 hay que declarar que usaremos el motor de voz
          (texto a voz) instalado en el celular, o la app no lo "ve". -->
     <queries>
@@ -145,6 +150,12 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+
+        <!-- "Hey Jarvis": escucha la palabra de activacion (sin internet). -->
+        <service
+            android:name=".voice.WakeWordService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
 
         <!-- Servicio que hace sonar la alarma y lee el resumen del dia. -->
         <service

@@ -114,6 +114,9 @@ class CaptureActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(transparent)
         )
 
+        // La ventana puede usar el microfono: "Hey Jarvis" lo suelta mientras tanto.
+        com.jarvis.app.voice.WakeWordService.pause(this)
+
         val shared = sharedText(intent)
         val mode = when {
             shared != null -> MODE_NOTE
@@ -129,6 +132,11 @@ class CaptureActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onDestroy() {
+        com.jarvis.app.voice.WakeWordService.resume(this)
+        super.onDestroy()
     }
 
     private fun sharedText(intent: Intent?): String? {

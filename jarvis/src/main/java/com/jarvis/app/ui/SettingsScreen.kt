@@ -68,6 +68,7 @@ import com.jarvis.app.alarm.Speaker
 import com.jarvis.app.capture.CaptureActivity
 import com.jarvis.app.capture.CaptureWidget
 import com.jarvis.app.capture.VoiceTileService
+import com.jarvis.app.voice.WakeWordService
 import com.jarvis.app.alarm.VoiceStyle
 import com.jarvis.app.data.AppData
 import com.jarvis.app.data.AppGraph
@@ -414,6 +415,12 @@ fun SettingsScreen(
             }
         }
 
+        // ------------------------------------------------------- Hey Jarvis
+        item(key = "wake") {
+            SectionLabel("Hey Jarvis")
+            WakeWordCard(settings = settings, modifier = Modifier.padding(top = 8.dp))
+        }
+
         // ------------------------------------------------------------ Rutina
         item(key = "routine") {
             SectionLabel("Morning routine")
@@ -550,6 +557,101 @@ fun SettingsScreen(
             onDismiss = { pendingImport = null }
         )
     }
+}
+
+/**
+ * "Hey Jarvis": interruptor, sensibilidad, permiso para mostrarse encima de
+ * otras apps y lo que cuesta tenerlo activado.
+ */
+@Composable
+private fun WakeWordCard(settings: Settings, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var refresh by remember { mutableStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        refresh++
+        onPauseOrDispose { }
+    }
+    val running = remember(refresh, settings.wakeWordEnabled) { WakeWordService.isRunning }
+    val overlay = remember(refresh) { WakeWordService.canShowWindow(context) }
+
+    fun enable() {
+        AppGraph.settings.update { it.copy(wakeWordEnabled = true) }
+        WakeWordService.start(context)
+        refresh++
+    }
+    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) enable() else Toast.makeText(context, "“Hey Jarvis” needs the microphone.", Toast.LENGTH_LONG).show()
+    }
+
+    JarvisCard(modifier = modifier, padding = 12.dp) {
+        SwitchRow("Listen for “Hey Jarvis”", settings.wakeWordEnabled) { on ->
+            if (on) {
+                if (WakeWordService.hasMicPermission(context)) enable() else askMic.launch(Manifest.permission.RECORD_AUDIO)
+            } else {
+                AppGraph.settings.update { it.copy(wakeWordEnabled = false) }
+                WakeWordService.stop(context)
+                refresh++
+            }
+        }
+        Text(
+            "Say “Hey Jarvis” (in English), wait for the beep, then your command: " +
+                "“agrega a tareas…”, “anota que…”, “¿qué tengo hoy?”. Detection runs offline, on this phone. " +
+                "“Oye Jarvis” isn't recognized yet.",
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSecondary,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+        )
+        if (settings.wakeWordEnabled) {
+            Text(
+                if (running) "● Listening" else "Not listening right now. Open JARVIS to start it.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (running) Cyan else Warning,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+            )
+            ChoiceRow(
+                label = "Sensitivity",
+                value = sensitivityLabel(settings.wakeWordThreshold),
+                options = listOf(0.7f, 0.5f, 0.3f).map { it to sensitivityLabel(it) },
+                onSelect = { t -> AppGraph.settings.update { it.copy(wakeWordThreshold = t) } }
+            )
+            if (!overlay) {
+                Text(
+                    "Allow JARVIS to appear over other apps so its window opens when you call it. " +
+                        "Without it, JARVIS answers by voice only. On Xiaomi also allow " +
+                        "“Display pop-up windows while running in the background”.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Warning,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                )
+                OutlinedButton(
+                    onClick = {
+                        try {
+                            context.startActivity(
+                                Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION, packageUri(context))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        } catch (e: Exception) {
+                            open(context, Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri(context)))
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Allow over other apps") }
+            }
+            Text(
+                "While on, the microphone stays open (you'll see a notification and the mic indicator) " +
+                    "and it uses some battery. After restarting the phone, open JARVIS once to turn it back on.",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+            )
+        }
+    }
+}
+
+private fun sensitivityLabel(threshold: Float): String = when {
+    threshold >= 0.65f -> "Low (fewer false starts)"
+    threshold <= 0.35f -> "High (hears you from farther)"
+    else -> "Normal"
 }
 
 /** Pide al launcher que agregue el widget de JARVIS (si lo permite). */

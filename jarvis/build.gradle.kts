@@ -20,12 +20,18 @@ android {
         targetSdk = 35
 
         // versionCode DEBE subir en cada APK que instales encima de otro.
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
 
         manifestPlaceholders["appName"] = "JARVIS"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Solo celulares de 64 bits ARM (casi todos, incluido tu Xiaomi): las
+        // librerias nativas de voz e IA ocupan mucho por cada arquitectura.
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
     }
 
     buildTypes {
@@ -94,6 +100,9 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.extended)
 
+    // "Hey Jarvis": modelos de deteccion de la palabra de activacion.
+    implementation(libs.onnxruntime.android)
+
     // Base de datos Room: tareas, habitos, rutina y notas.
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
@@ -112,6 +121,8 @@ dependencies {
     testImplementation(libs.androidx.ui.test.junit4)
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
+    // ONNX Runtime de escritorio: las pruebas de "Hey Jarvis" corren en el PC.
+    testImplementation(libs.onnxruntime.jvm)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.ui.test.junit4)
@@ -121,5 +132,13 @@ dependencies {
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
+    }
+}
+
+// En las pruebas del PC se usa ONNX Runtime de escritorio en lugar de la version
+// para Android (que trae librerias nativas que solo funcionan en el celular).
+configurations.configureEach {
+    if (name.contains("UnitTest") && name.endsWith("RuntimeClasspath")) {
+        exclude(group = "com.microsoft.onnxruntime", module = "onnxruntime-android")
     }
 }

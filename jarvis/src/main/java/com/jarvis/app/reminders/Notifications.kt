@@ -14,11 +14,15 @@ object Notifications {
     const val CHANNEL_ALARM = "alarm"
     const val CHANNEL_REMINDERS = "reminders"
     const val CHANNEL_CHECKINS = "checkins"
+    const val CHANNEL_WAKE = "wake"
 
     /** Id fijo de la notificacion de la alarma (solo hay una a la vez). */
     const val ID_ALARM = 1
     const val ID_MISSED_ALARM = 2
     const val ID_CHECKIN = 3
+    const val ID_WAKE = 4
+    const val ID_WAKE_RESTART = 5
+    const val ID_VOICE_REPLY = 6
 
     /** Color de acento de las notificaciones (cian). */
     const val ACCENT = 0xFF00E5FF.toInt()
@@ -64,6 +68,18 @@ object Notifications {
         manager.createNotificationChannel(alarm)
         manager.createNotificationChannel(reminders)
         manager.createNotificationChannel(checkIns)
+
+        // "Hey Jarvis": la notificacion fija mientras escucha. Silenciosa.
+        val wake = NotificationChannel(
+            CHANNEL_WAKE,
+            context.getString(R.string.channel_wake),
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = context.getString(R.string.channel_wake_desc)
+            setSound(null, null)
+            enableVibration(false)
+        }
+        manager.createNotificationChannel(wake)
     }
 
     fun enabled(context: Context): Boolean =

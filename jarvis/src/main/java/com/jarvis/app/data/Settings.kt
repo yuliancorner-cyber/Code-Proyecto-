@@ -45,7 +45,12 @@ data class Settings(
     val checkInTimes: List<Int> = CheckInLogic.DEFAULT_TIMES,
 
     /** Idioma en que le hablas a JARVIS (dictado y ordenes de voz). */
-    val voiceLanguage: String = VOICE_SPANISH
+    val voiceLanguage: String = VOICE_SPANISH,
+
+    /** "Hey Jarvis": escuchar la palabra de activacion (apagado por defecto). */
+    val wakeWordEnabled: Boolean = false,
+    /** Probabilidad minima para activarse (mas baja = mas sensible). */
+    val wakeWordThreshold: Float = 0.5f
 ) {
     companion object {
         const val VOICE_SPANISH = "es-CO"
@@ -111,7 +116,9 @@ class SettingsStore(context: Context) {
             checkInTimes = prefs.getString("checkInTimes", null)
                 ?.let { text -> CheckInLogic.normalize(text.split(',').mapNotNull { it.trim().toIntOrNull() }) }
                 ?: d.checkInTimes,
-            voiceLanguage = prefs.getString("voiceLanguage", d.voiceLanguage) ?: d.voiceLanguage
+            voiceLanguage = prefs.getString("voiceLanguage", d.voiceLanguage) ?: d.voiceLanguage,
+            wakeWordEnabled = prefs.getBoolean("wakeWordEnabled", d.wakeWordEnabled),
+            wakeWordThreshold = prefs.getFloat("wakeWordThreshold", d.wakeWordThreshold)
         )
     }
 
@@ -138,6 +145,8 @@ class SettingsStore(context: Context) {
             .putBoolean("checkInsEnabled", s.checkInsEnabled)
             .putString("checkInTimes", s.checkInTimes.joinToString(","))
             .putString("voiceLanguage", s.voiceLanguage)
+            .putBoolean("wakeWordEnabled", s.wakeWordEnabled)
+            .putFloat("wakeWordThreshold", s.wakeWordThreshold)
             .apply()
     }
 }

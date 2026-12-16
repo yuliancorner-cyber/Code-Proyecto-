@@ -74,6 +74,16 @@ class Speaker(context: Context, private val asAlarm: Boolean) {
      * @return false si el celular no tiene motor de voz disponible.
      */
     suspend fun speak(sentences: List<String>, style: VoiceStyle = VoiceStyle()): Boolean {
+        speakingNow.incrementAndGet()
+        try {
+            return speakInternal(sentences, style)
+        } finally {
+            speakingNow.decrementAndGet()
+            lastSpokeAt = System.currentTimeMillis()
+        }
+    }
+
+    private suspend fun speakInternal(sentences: List<String>, style: VoiceStyle): Boolean {
         if (!awaitReady()) return false
         configure()
         applyStyle(style)
@@ -196,9 +206,21 @@ class Speaker(context: Context, private val asAlarm: Boolean) {
         })
     }
 
-    private companion object {
-        const val GOOGLE_TTS = "com.google.android.tts"
-        const val INIT_TIMEOUT_MS = 8_000L
-        const val SENTENCE_TIMEOUT_MS = 60_000L
+    companion object {
+        private val speakingNow = java.util.concurrent.atomic.AtomicInteger(0)
+
+        @Volatile
+        private var lastSpokeAt = 0L
+
+        /**
+         * ¿JARVIS esta hablando (o acaba de hablar)? "Hey Jarvis" no escucha
+         * mientras tanto, para no activarse con su propia voz.
+         */
+        val isSpeaking: Boolean
+            get() = speakingNow.get() > 0 || System.currentTimeMillis() - lastSpokeAt < 1_500
+
+        private const val GOOGLE_TTS = "com.google.android.tts"
+        private const val INIT_TIMEOUT_MS = 8_000L
+        private const val SENTENCE_TIMEOUT_MS = 60_000L
     }
 }

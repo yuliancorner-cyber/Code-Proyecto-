@@ -29,4 +29,10 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        // "Hey Jarvis" solo puede empezar a escuchar con la app en pantalla.
+        com.jarvis.app.voice.WakeWordService.ensure(this)
+    }
 }
