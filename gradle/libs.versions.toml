@@ -7,9 +7,9 @@
 
 [versions]
 # AGP = Android Gradle Plugin: el plugin que sabe compilar apps Android.
-agp = "8.7.3"
+agp = "8.13.2"
 # Lenguaje Kotlin.
-kotlin = "2.0.21"
+kotlin = "2.4.21"
 # Librerias base de AndroidX.
 coreKtx = "1.15.0"
 lifecycleRuntimeKtx = "2.8.7"
@@ -19,11 +19,11 @@ coreSplashscreen = "1.0.1"
 # BOM = "Bill of Materials": fija de golpe versiones compatibles entre si
 # de TODAS las librerias de Jetpack Compose, para que no choquen.
 composeBom = "2024.12.01"
-# KSP = generador de codigo que usa Room. Su version SIEMPRE empieza por la
-# version de Kotlin (2.0.21-...): si algun dia actualizas Kotlin, actualiza esta tambien.
-ksp = "2.0.21-1.0.28"
+# KSP = generador de codigo que usa Room. Desde KSP 2.3 su version ya no va
+# atada a la de Kotlin (antes era 2.0.21-1.0.28).
+ksp = "2.3.15"
 # Room = base de datos local (guarda sesiones y creditos en el celular).
-room = "2.6.1"
+room = "2.8.5"
 # CameraX = libreria oficial para usar la camara de forma sencilla.
 camerax = "1.4.1"
 # Librerias de pruebas.
@@ -36,7 +36,7 @@ orgJson = "20240303"
 # Robolectric simula Android dentro del PC: permite probar la base de datos,
 # las alarmas y las pantallas de JARVIS sin celular. Roborazzi guarda una
 # imagen de cada pantalla durante esas pruebas.
-robolectric = "4.14.1"
+robolectric = "4.16.1"
 roborazzi = "1.40.1"
 
 [libraries]

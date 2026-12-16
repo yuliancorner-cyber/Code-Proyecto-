@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.jarvis.app.data.AppGraph
@@ -12,6 +13,7 @@ import com.jarvis.app.data.Habit
 import com.jarvis.app.logic.CheckInLogic
 import com.jarvis.app.reminders.CheckIns
 import com.jarvis.app.reminders.Notifications
+import com.jarvis.app.reminders.ReminderReceiver
 import com.jarvis.app.reminders.ReminderScheduler
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -216,8 +218,19 @@ class CheckInsTest {
         AppGraph.settings.update { it.copy(checkInTimes = listOf(12 * 60)) }
         runBlocking { ReminderScheduler.sync(context) }
         val alarm = alarms.scheduledAlarms.single()
+        val intent = shadowOf(alarm.operation!!).savedIntent
 
-        // Android entregaria este "sobre" a ReminderReceiver a las 12:00.
+        // 1) El "sobre" va dirigido a ReminderReceiver, declarado en el manifest.
+        val receivers = context.packageManager.queryBroadcastReceivers(intent, 0)
+        assertEquals(listOf(ReminderReceiver::class.java.name), receivers.map { it.activityInfo.name })
+
+        // 2) Android lo entregaria a las 12:00. Desde AGP 8.13 Robolectric ya no
+        //    registra solo los receptores del manifest, asi que se registra aqui.
+        context.registerReceiver(
+            ReminderReceiver(),
+            IntentFilter(ReminderScheduler.ACTION_REMIND).apply { addDataScheme("jarvis") },
+            Context.RECEIVER_NOT_EXPORTED
+        )
         alarm.operation!!.send()
         val deadline = System.currentTimeMillis() + 10_000
         while (current() == null && System.currentTimeMillis() < deadline) {
