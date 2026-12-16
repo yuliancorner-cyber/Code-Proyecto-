@@ -10,4 +10,7 @@
     <string name="channel_reminders_desc">Task and habit reminders</string>
     <string name="channel_checkins">Habit check-ins</string>
     <string name="channel_checkins_desc">JARVIS asks about your habits during the day</string>
+    <string name="widget_description">Your day at a glance, plus quick buttons to add a task, a note, or talk to JARVIS.</string>
+    <string name="tile_capture">JARVIS capture</string>
+    <string name="tile_voice">Talk to JARVIS</string>
 </resources>

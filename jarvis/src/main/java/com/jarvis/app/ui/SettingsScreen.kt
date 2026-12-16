@@ -65,6 +65,9 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.jarvis.app.alarm.AlarmScheduler
 import com.jarvis.app.alarm.AlarmService
 import com.jarvis.app.alarm.Speaker
+import com.jarvis.app.capture.CaptureActivity
+import com.jarvis.app.capture.CaptureWidget
+import com.jarvis.app.capture.VoiceTileService
 import com.jarvis.app.alarm.VoiceStyle
 import com.jarvis.app.data.AppData
 import com.jarvis.app.data.AppGraph
@@ -377,6 +380,40 @@ fun SettingsScreen(
             }
         }
 
+        // ------------------------------------------------------ Captura rapida
+        item(key = "capture") {
+            SectionLabel("Quick capture")
+            JarvisCard(padding = 12.dp, modifier = Modifier.padding(top = 8.dp)) {
+                ChoiceRow(
+                    label = "I speak to JARVIS in",
+                    value = if (settings.voiceLanguage == Settings.VOICE_ENGLISH) "English" else "Español",
+                    options = listOf(Settings.VOICE_SPANISH to "Español", Settings.VOICE_ENGLISH to "English"),
+                    onSelect = { lang -> AppGraph.settings.update { it.copy(voiceLanguage = lang) } }
+                )
+                Text(
+                    "Save tasks and notes without opening the app: a home screen widget, " +
+                        "buttons in your quick settings panel, long-press the JARVIS icon, " +
+                        "or Share › JARVIS from any app. Say things like " +
+                        "“agrega a tareas llamar al banco mañana a las 3” or “anota que…”.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                    OutlinedButton(onClick = { addWidget(context) }, modifier = Modifier.weight(1f)) { Text("Add widget") }
+                    OutlinedButton(onClick = { addTile(context) }, modifier = Modifier.weight(1f)) { Text("Add to quick panel") }
+                }
+                OutlinedButton(
+                    onClick = {
+                        context.startActivity(CaptureActivity.intent(context, CaptureActivity.MODE_VOICE))
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                ) { Text("Talk to JARVIS") }
+            }
+        }
+
         // ------------------------------------------------------------ Rutina
         item(key = "routine") {
             SectionLabel("Morning routine")
@@ -513,6 +550,47 @@ fun SettingsScreen(
             onDismiss = { pendingImport = null }
         )
     }
+}
+
+/** Pide al launcher que agregue el widget de JARVIS (si lo permite). */
+private fun addWidget(context: Context) {
+    val manager = android.appwidget.AppWidgetManager.getInstance(context)
+    val provider = android.content.ComponentName(context, CaptureWidget::class.java)
+    val asked = try {
+        manager.isRequestPinAppWidgetSupported && manager.requestPinAppWidget(provider, null, null)
+    } catch (e: Exception) {
+        false
+    }
+    if (!asked) {
+        Toast.makeText(
+            context,
+            "Long-press an empty spot on your home screen › Widgets › JARVIS.",
+            Toast.LENGTH_LONG
+        ).show()
+    }
+}
+
+/** Pide agregar "Talk to JARVIS" a los ajustes rapidos (Android 13+), o explica como. */
+private fun addTile(context: Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        try {
+            val bar = context.getSystemService(android.app.StatusBarManager::class.java)
+            bar.requestAddTileService(
+                android.content.ComponentName(context, VoiceTileService::class.java),
+                context.getString(com.jarvis.app.R.string.tile_voice),
+                android.graphics.drawable.Icon.createWithResource(context, com.jarvis.app.R.drawable.ic_shortcut_mic),
+                context.mainExecutor
+            ) { }
+            return
+        } catch (e: Exception) {
+            // Algunos celulares (p. ej. con HyperOS) no lo permiten: se explica a mano.
+        }
+    }
+    Toast.makeText(
+        context,
+        "Pull down the quick settings panel, tap the pencil (edit) and drag “Talk to JARVIS” and “JARVIS capture” into it.",
+        Toast.LENGTH_LONG
+    ).show()
 }
 
 /** Guarda la ciudad elegida y descarta el clima de la anterior. */

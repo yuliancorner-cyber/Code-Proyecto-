@@ -118,6 +118,7 @@ object BackupCodec {
         .put("voiceName", s.voiceName)
         .put("checkInsEnabled", s.checkInsEnabled)
         .put("checkInTimes", JSONArray(s.checkInTimes))
+        .put("voiceLanguage", s.voiceLanguage)
 
     private fun settings(o: JSONObject): Settings {
         val d = Settings()
@@ -144,7 +145,8 @@ object BackupCodec {
             checkInsEnabled = o.optBoolean("checkInsEnabled", d.checkInsEnabled),
             checkInTimes = o.optJSONArray("checkInTimes")
                 ?.let { arr -> CheckInLogic.normalize((0 until arr.length()).map { arr.getInt(it) }) }
-                ?: d.checkInTimes
+                ?: d.checkInTimes,
+            voiceLanguage = o.optString("voiceLanguage", d.voiceLanguage)
         )
     }
 

@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Button
@@ -374,15 +375,33 @@ fun TodayScreen(
             }
         }
 
-        FloatingActionButton(
-            onClick = { showCapture = true },
+        val context = androidx.compose.ui.platform.LocalContext.current
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(16.dp),
-            containerColor = Cyan,
-            contentColor = OnCyan
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(Icons.Rounded.Add, contentDescription = "Quick capture")
+            // Hablarle a JARVIS ("agrega a tareas...", "¿que tengo hoy?").
+            androidx.compose.material3.SmallFloatingActionButton(
+                onClick = {
+                    context.startActivity(
+                        com.jarvis.app.capture.CaptureActivity.intent(context, com.jarvis.app.capture.CaptureActivity.MODE_VOICE)
+                    )
+                },
+                containerColor = com.jarvis.app.ui.theme.CyanContainer,
+                contentColor = Cyan
+            ) {
+                Icon(androidx.compose.material.icons.Icons.Rounded.Mic, contentDescription = "Talk to JARVIS")
+            }
+            FloatingActionButton(
+                onClick = { showCapture = true },
+                containerColor = Cyan,
+                contentColor = OnCyan
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = "Quick capture")
+            }
         }
     }
 

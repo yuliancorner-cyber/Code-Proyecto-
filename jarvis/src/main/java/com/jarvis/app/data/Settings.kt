@@ -42,8 +42,16 @@ data class Settings(
     // Check-ins: JARVIS pregunta por tus habitos durante el dia.
     val checkInsEnabled: Boolean = true,
     /** Horas de las preguntas, en minutos desde medianoche. */
-    val checkInTimes: List<Int> = CheckInLogic.DEFAULT_TIMES
+    val checkInTimes: List<Int> = CheckInLogic.DEFAULT_TIMES,
+
+    /** Idioma en que le hablas a JARVIS (dictado y ordenes de voz). */
+    val voiceLanguage: String = VOICE_SPANISH
 ) {
+    companion object {
+        const val VOICE_SPANISH = "es-CO"
+        const val VOICE_ENGLISH = "en-US"
+    }
+
     val city: City?
         get() = if (cityLat != null && cityLon != null && cityName.isNotBlank()) {
             City(cityName, cityRegion, cityCountry, cityLat, cityLon)
@@ -102,7 +110,8 @@ class SettingsStore(context: Context) {
             // Se guardan como texto "720,1020,1260". Sin la clave = valores por defecto.
             checkInTimes = prefs.getString("checkInTimes", null)
                 ?.let { text -> CheckInLogic.normalize(text.split(',').mapNotNull { it.trim().toIntOrNull() }) }
-                ?: d.checkInTimes
+                ?: d.checkInTimes,
+            voiceLanguage = prefs.getString("voiceLanguage", d.voiceLanguage) ?: d.voiceLanguage
         )
     }
 
@@ -128,6 +137,7 @@ class SettingsStore(context: Context) {
             .putString("voiceName", s.voiceName)
             .putBoolean("checkInsEnabled", s.checkInsEnabled)
             .putString("checkInTimes", s.checkInTimes.joinToString(","))
+            .putString("voiceLanguage", s.voiceLanguage)
             .apply()
     }
 }

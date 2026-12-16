@@ -34,11 +34,19 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- Microfono: dictado y ordenes de voz ("agrega a tareas..."). Se pide la
+         primera vez que tocas el microfono. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <!-- Desde Android 11 hay que declarar que usaremos el motor de voz
          (texto a voz) instalado en el celular, o la app no lo "ve". -->
     <queries>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <!-- ...y el reconocimiento de voz (dictado). -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
         </intent>
     </queries>
 
@@ -80,6 +88,63 @@
             android:taskAffinity=""
             android:screenOrientation="portrait"
             tools:ignore="LockedOrientationActivity,UnusedAttribute" />
+
+        <!-- Ventana de captura rapida (widget, cortina, atajos y "Compartir"). -->
+        <activity
+            android:name=".capture.CaptureActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="JARVIS"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Jarvis.Capture"
+            android:windowSoftInputMode="adjustResize">
+            <!-- "Compartir › JARVIS" desde cualquier app (texto y links). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <!-- Atajos del icono. -->
+            <intent-filter>
+                <action android:name="com.jarvis.app.action.CAPTURE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- Widget de la pantalla de inicio. -->
+        <receiver
+            android:name=".capture.CaptureWidget"
+            android:exported="true"
+            android:label="JARVIS">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_capture_info" />
+        </receiver>
+
+        <!-- Botones de la cortina (ajustes rapidos). -->
+        <service
+            android:name=".capture.CaptureTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_shortcut_task"
+            android:label="@string/tile_capture"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".capture.VoiceTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_shortcut_mic"
+            android:label="@string/tile_voice"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <!-- Servicio que hace sonar la alarma y lee el resumen del dia. -->
         <service
