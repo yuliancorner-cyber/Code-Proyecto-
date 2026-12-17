@@ -6,17 +6,23 @@ La app está **en inglés**, con tema negro AMOLED y acento cian.
 - **Identificador:** `com.jarvis.app` (versión de pruebas: `com.jarvis.app.debug`, "JARVIS Dev")
 - **Android mínimo:** 8.0 (API 26)
 - **Stack:** Kotlin + Jetpack Compose + Material 3 + Room (igual que FocusZone)
-- **Internet:** solo para el clima (Open-Meteo, sin clave y sin GPS). Todo lo demás vive en el celular.
+- **Internet:** para el clima (Open-Meteo, sin clave y sin GPS), para descargar un
+  modelo de IA si lo pides, y para la IA en la nube **solo si la activas**. Todo lo
+  demás vive en el celular.
+- **Versión actual:** 0.6.0
 
-## Qué hace (versión 0.1)
+## Qué hace
 
 | Pestaña | Qué incluye |
 |---|---|
 | **Today** | Saludo, % de avance del día, clima de tu ciudad, botón para oír el resumen, rutina de la mañana, tareas de hoy (y atrasadas), hábitos de hoy, y **+** para captura rápida |
 | **Tasks** | Tareas con *intención de implementación* (James Clear): qué, **cuándo** y **dónde**; primer paso de dos minutos, prioridad, proyecto, repetición, recordatorio y pasos |
 | **Habits** | La cuadrícula mensual de tu hoja de cálculo (hábitos × días, con `Count`, `%` y `% del día`), rachas, aviso *"never miss twice"*, meta diaria (agua: 8 vasos) y recordatorios |
-| **Brain** | Notas del "segundo cerebro": bandeja de entrada + categorías PARA (Projects, Areas, Resources, Archive), búsqueda, fijar, y convertir una nota en tarea |
-| **Settings** | Nombre, ciudad, alarma, voz, rutina, permisos del celular y copia de seguridad |
+| **Brain** | Notas del "segundo cerebro": bandeja de entrada + categorías PARA (Projects, Areas, Resources, Archive), búsqueda, fijar, convertir una nota en tarea, y la lista de **Projects** |
+| **Settings** | Nombre, IA, ciudad, alarma, voz, check-ins, captura rápida, "Hey Jarvis", rutina, permisos del celular y copia de seguridad |
+
+Y además: **Ask JARVIS** (chat con IA gratis sobre tu día, v0.6), captura rápida
+sin abrir la app (v0.4) y la palabra de activación **"Hey Jarvis"** (v0.5).
 
 **La alarma (5:15 AM por defecto, editable):** suena un tono que sube de volumen,
 y a los 20 s JARVIS dice con voz grave algo como:
@@ -57,14 +63,129 @@ marcaste hoy. Respondes ahí mismo, sin abrir la app, y se llena la cuadrícula:
   *Ajustes › Notificaciones › JARVIS Dev* activa **Notificaciones flotantes**
   (en el canal *Habit check-ins*).
 
+## Proyectos (v0.3)
+
+**Brain › Projects** (o *Today › Projects due soon*). Un proyecto es algo con final:
+*"Tesis"*, *"Mudanza"*. Cada uno tiene ícono, nombre, **Done when** (cómo sabrás que
+terminó), fecha límite y estado (activo, en pausa, terminado).
+
+- Dentro del proyecto ves sus tareas con el % de avance, la **Next action** (la
+  siguiente tarea pendiente) y sus notas.
+- Las tareas se asignan a un proyecto desde el editor de la tarea (*Project*); las
+  notas, desde la nota (o creándolas dentro del proyecto).
+- En **Today** aparecen los proyectos que vencen en los próximos días.
+
+## Captura rápida (v0.4)
+
+Para guardar una tarea o una idea en segundos, sin abrir la app:
+
+| Desde | Cómo |
+|---|---|
+| **Widget** | *Settings › Quick capture › Add widget* (o mantener pulsado el escritorio › Widgets › JARVIS) |
+| **Panel rápido** | *Add to quick panel*: botones "JARVIS capture" y "Talk to JARVIS" al bajar la barra de notificaciones |
+| **Ícono de la app** | Mantener pulsado el ícono de JARVIS › *New task*, *New note* o *Talk to JARVIS* |
+| **Compartir** | Desde cualquier app: *Compartir › JARVIS* abre una nota con el texto o el enlace, lista para guardar |
+
+**Por voz** (*Talk to JARVIS*), en español o inglés (*Settings › Quick capture ›
+I speak to JARVIS in*):
+
+| Dices | JARVIS hace |
+|---|---|
+| *"Agrega a tareas buscar información sobre redes neuronales mañana a las 3"* | Crea la tarea con fecha, hora y recordatorio |
+| *"Anota que el libro de Cal Newport es muy bueno"* | Nota en la bandeja de entrada |
+| *"Marca lectura"*, *"tomé un vaso de agua"* | Marca el hábito (o suma un vaso) |
+| *"¿Qué tengo hoy?"*, *"¿cómo voy con mis hábitos?"* | Te lo dice en voz alta |
+| Cualquier otra cosa | Si la IA está encendida, **la IA responde** (v0.6); si no, la guarda como nota |
+
+## "Hey Jarvis" (v0.5)
+
+*Settings › Hey Jarvis › Listen for "Hey Jarvis"*. Dices **"Hey Jarvis"** (en inglés),
+esperas el pitido y das la orden: *"agrega a tareas…"*, *"anota que…"*.
+
+- El reconocimiento de "Hey Jarvis" funciona **sin internet**, en el celular
+  (modelos de [openWakeWord](https://github.com/dscripka/openWakeWord)).
+  **"Oye Jarvis" todavía no se reconoce**: hay que decir "Hey Jarvis".
+- Lo que dices **después** del pitido lo transcribe el reconocimiento de voz de Google.
+- **Sensitivity:** *High* te oye desde más lejos pero se activa más por error; *Low* al revés.
+- **Allow over other apps:** para que la ventana de JARVIS se abra sobre lo que
+  estés usando. Sin ese permiso JARVIS responde solo con la voz. En Xiaomi permite
+  también *"Mostrar ventanas emergentes mientras se ejecuta en segundo plano"*.
+- Mientras está encendido, el micrófono queda abierto (verás una notificación y el
+  indicador del micrófono) y gasta algo de batería. **Tras reiniciar el celular,
+  abre JARVIS una vez** para que vuelva a escuchar (Android no deja abrir el
+  micrófono solo al encender).
+
+## IA gratis: Ask JARVIS (v0.6)
+
+**Today › Ask JARVIS** (o *Settings › AI › Ask JARVIS*) es un chat que responde con
+tus tareas, hábitos, proyectos y notas: *"Plan my day"*, *"What's overdue?"*,
+*"¿Cómo voy con mis hábitos esta semana?"*. Responde en el idioma en que preguntes.
+Cada respuesta se puede **leer en voz alta**, **guardar como nota** o **copiar**.
+
+En *Settings › AI › JARVIS thinks* eliges el motor:
+
+| Motor | Ventajas | Lo malo |
+|---|---|---|
+| **On this phone** | Privado: nada sale del celular. Gratis y sin internet una vez descargado el modelo | Descarga grande, respuestas más lentas (de unos segundos a un minuto), gasta batería |
+| **Cloud (free key)** | Rápido y más listo | Lo que JARVIS comparte viaja por internet; los planes gratis tienen límite diario |
+| **Off** | — | Sin chat; las órdenes de voz desconocidas se guardan como nota |
+
+### En el celular (sin internet)
+
+Elige un modelo y pulsa **Download** (mejor con Wi‑Fi). Se guarda en la carpeta de
+la app; **Delete** lo borra. Fuente: [Hugging Face · litert-community](https://huggingface.co/litert-community)
+(licencia Apache 2.0), con el motor LiteRT-LM de Google.
+
+| Modelo | Tamaño | Cómo responde |
+|---|---|---|
+| **Gemma 4 E2B** (recomendado) | 2.5 GB | Las mejores respuestas en español e inglés. Necesita unos 3 GB de memoria libre |
+| Qwen2.5 1.5B | 1.6 GB | Bien para preguntas sencillas, pero a veces inventa |
+| Qwen3 0.6B | 343 MB | Rápido pero se equivoca a menudo: solo para probar |
+
+También puedes **importar** cualquier archivo `.litertlm` que tengas en el celular.
+El modelo se carga al preguntar y se libera tras 3 minutos sin uso.
+
+### En la nube (con tu clave gratis)
+
+1. *Settings › AI › Service*: **Groq** (recomendado, muy rápido), **Gemini** u **OpenRouter**.
+2. *API key* › **Get a free key** abre la página para crearla
+   ([Groq](https://console.groq.com/keys), [Google AI Studio](https://aistudio.google.com/apikey),
+   [OpenRouter](https://openrouter.ai/keys)). Cópiala y pégala.
+3. *Model: Automatic* elige el mejor modelo gratis que ofrezca el servicio; puedes
+   cambiarlo. **Test the connection** lo comprueba.
+
+- **Gemini gratis:** Google puede usar lo que envíes para mejorar sus productos.
+  JARVIS lo advierte en amarillo.
+- **OpenRouter:** solo se ofrecen los modelos `:free`.
+- **Custom:** cualquier servidor compatible con OpenAI (por ejemplo Ollama en tu PC).
+- La clave se guarda aparte en el celular y **no entra en la copia de seguridad**
+  ni en las copias de Android.
+
+### Send to Claude (gratis con tu cuenta de Claude)
+
+**Send to Claude** copia un resumen de tus datos al portapapeles y lo comparte con la
+app de Claude (si no está instalada, eliges la app). Allí puedes preguntar lo que
+quieras. No necesita clave.
+
+### Privacidad
+
+- *What the AI can see:* apaga Tasks, Projects, Habits o Notes si no quieres compartirlos.
+- En cada hábito: **Privacy › Private from AI** lo oculta siempre.
+- *About me* (hasta 1200 caracteres): lo que quieras que la IA sepa de ti.
+- La rutina de la mañana y la alarma no se comparten.
+
 ## Instalarla
 
-1. En Android Studio: **Git › Pull…** y espera a que termine de sincronizar
-   (la primera vez descarga librerías nuevas).
+1. En Android Studio: **Git › Pull…** y luego **File › Sync Project with Gradle Files**.
+   Espera a que termine (la primera vez descarga librerías nuevas). Si aparece
+   *"AGP Upgrade Assistant"*, **no lo ejecutes**: el proyecto ya usa Gradle 8.14.3 y AGP 8.13.
 2. En el desplegable junto a **Run ▶** elige **jarvis** y pulsa **Run ▶**.
    Se instala como **JARVIS Dev**.
 3. En la bienvenida: tu nombre, tu **ciudad** (se busca por nombre, sin GPS) y la
    hora de la alarma. Acepta el permiso de notificaciones.
+
+El APK de pruebas pesa unos **81 MB** desde la v0.6 (incluye el motor de IA del
+celular). Los modelos de IA no van dentro: se descargan aparte si los pides.
 
 Para la versión final firmada (**JARVIS**), los mismos pasos que en FocusZone
 (*Build › Generate Signed App Bundle or APK…*), eligiendo el módulo **jarvis**;
@@ -112,22 +233,29 @@ JARVIS usa el motor de texto a voz del celular. Para que suene bien:
 elijas (Drive, Descargas…). **Import** reemplaza TODO lo que haya por el contenido
 del archivo. No hay sincronización en la nube: haz una copia de vez en cuando.
 
-## Pruebas automáticas (152)
+## Pruebas automáticas (226)
 
 Corren en el PC, sin celular. En Android Studio: panel izquierdo ›
 `jarvis/kotlin+java/com.jarvis.app (test)` › clic derecho › **Run 'Tests in…'**.
 
 | Carpeta | Qué prueba |
 |---|---|
-| `logic/` (114) | Próxima alarma, repeticiones, intenciones, rachas y porcentajes, listas de tareas, el texto del resumen, lectura del clima, elección de voz, check-ins, copia de seguridad |
-| `android/` (38) | Con un Android simulado (Robolectric): base de datos y acciones, lo que queda programado en AlarmManager, la alarma de principio a fin (suena → habla → *I'm up* / *Snooze*), los check-ins (se pulsan los botones de la notificación), la actualización de la base de datos sin perder datos, y un recorrido por las pantallas |
+| `logic/` (149) | Próxima alarma, repeticiones, intenciones, rachas y porcentajes, listas de tareas, proyectos, el texto del resumen, lectura del clima, elección de voz, check-ins, órdenes de voz (español e inglés), lo que se le pasa a la IA, copia de seguridad |
+| `android/` (63) | Con un Android simulado (Robolectric): base de datos y acciones, lo que queda programado en AlarmManager, la alarma de principio a fin, los check-ins, la captura rápida, "Hey Jarvis", el chat con la IA (con un servidor falso), la actualización de la base de datos sin perder datos, y un recorrido por las pantallas |
+| `ai/` (10) | Elegir modelo, limpiar las respuestas, errores de la nube (clave mala, límite gratis, sin internet) |
+| `voice/` (4) | El detector de "Hey Jarvis" con audio real |
+
+La prueba de la IA del celular con un modelo de verdad se salta salvo que la pidas
+(necesita Java 25 y un archivo `.litertlm`):
+`./gradlew :jarvis:testDebugUnitTest --tests '*LocalAiTest*' -PaiModel=/ruta/modelo.litertlm -PaiJava=/ruta/jdk-25`
 
 Para guardar además una imagen de cada pantalla en `jarvis/build/screenshots/`,
 en la pestaña **Terminal**: `./gradlew :jarvis:testDebugUnitTest -Pscreenshots`
 
 > Lo que estas pruebas **no** pueden comprobar (hace falta el celular): que el tono
-> y la voz se oigan, cómo suena cada voz, y que HyperOS deje abrir la pantalla sobre
-> el bloqueo. Por eso existe *Test alarm*.
+> y la voz se oigan, cómo suena cada voz, que HyperOS deje abrir la pantalla sobre
+> el bloqueo, que "Hey Jarvis" te oiga en tu cuarto, y la velocidad de la IA en tu
+> celular. Por eso existen *Test alarm* y *Test the connection*.
 
 ## Mapa del código
 
@@ -144,7 +272,10 @@ jarvis/src/main/java/com/jarvis/app/
     Weather.kt                      Direcciones y lectura de Open-Meteo
     Voices.kt                       Elegir la voz grave y masculina
     CheckIns.kt                     Qué hábitos preguntar en cada check-in y cómo
-    Days.kt, Formats.kt, Notes.kt, DayProgress.kt
+    Projects.kt                     Avance, siguiente acción y fechas de los proyectos
+    VoiceCommands.kt, DateParser.kt Entender "agrega a tareas… mañana a las 3"
+    AiContext.kt                    El resumen de tus datos que lee la IA (y reglas de idioma)
+    Days.kt, Formats.kt, Notes.kt, DayProgress.kt, DaySummary.kt
   data/                           Base de datos Room, ajustes, clima, copia
     Entities.kt, Daos.kt            Tablas y consultas
     AppDatabase.kt                  jarvis.db + datos iniciales (tus 10 hábitos y la rutina)
@@ -159,10 +290,24 @@ jarvis/src/main/java/com/jarvis/app/
     AlarmReceiver.kt, BootReceiver.kt, AlarmState.kt
   reminders/                      Recordatorios de tareas y hábitos (notificaciones)
     CheckIns.kt                     Las preguntas del día y sus botones (Yes / Not today / Later)
+  capture/                        Captura rápida
+    CaptureActivity.kt              La ventanita para escribir o hablar
+    VoiceActions.kt                 Ejecuta lo que dijiste (tarea, nota, hábito, IA)
+    CaptureWidget.kt, CaptureTiles.kt, Shortcuts.kt, Dictation.kt
+  voice/                          "Hey Jarvis"
+    WakeWordDetector.kt             Los 3 modelos ONNX que reconocen la frase
+    WakeWordService.kt              Escucha en segundo plano y abre la captura
+  ai/                             IA gratis
+    Assistant.kt                    Decide celular o nube y arma la pregunta
+    LocalAi.kt, ModelFiles.kt       Modelo en el celular (LiteRT-LM): cargar, descargar, importar
+    CloudAi.kt, AiModels.kt         Groq / Gemini / OpenRouter / propio, y elegir modelo
+    AskSession.kt, AiText.kt        El chat y limpiar las respuestas para pantalla y voz
+    ClaudeShare.kt                  Send to Claude
   ui/                             Pantallas (Compose)
     JarvisRoot.kt                   Navegación: pestañas y editores
     TodayScreen.kt, TasksScreen.kt, TaskEditor.kt, HabitsScreen.kt, HabitEditor.kt,
-    BrainScreen.kt, SettingsScreen.kt, SetupScreen.kt, RoutineEditor.kt
+    BrainScreen.kt, ProjectsScreen.kt, SettingsScreen.kt, SetupScreen.kt, RoutineEditor.kt,
+    AskScreen.kt, AiSettings.kt
     components/, theme/             Piezas comunes, colores y tipografía
 ```
 
@@ -170,21 +315,26 @@ jarvis/src/main/java/com/jarvis/app/
 - los hábitos o la rutina iniciales: `data/AppDatabase.kt` › `Seed` (solo afecta a
   instalaciones nuevas; en la app se editan desde Habits y Today › ✎).
 - lo que dice JARVIS: `logic/Briefing.kt`.
+- las frases de voz que entiende: `logic/VoiceCommands.kt`.
+- las instrucciones de la IA: `logic/AiContext.kt` › `systemPrompt`.
 - los colores: `ui/theme/Color.kt`.
 
 ## Permisos declarados y para qué
 
 | Permiso | Para qué |
 |---|---|
-| `INTERNET`, `ACCESS_NETWORK_STATE` | Clima y buscador de ciudades (Open-Meteo) |
+| `INTERNET`, `ACCESS_NETWORK_STATE` | Clima y buscador de ciudades (Open-Meteo), descargar modelos de IA, IA en la nube |
 | `POST_NOTIFICATIONS` | Recordatorios y notificación de la alarma |
 | `USE_EXACT_ALARM` / `SCHEDULE_EXACT_ALARM` | Sonar al minuto exacto |
 | `USE_FULL_SCREEN_INTENT` | Pantalla de alarma sobre el bloqueo |
 | `FOREGROUND_SERVICE` (+`MEDIA_PLAYBACK`) | Servicio que hace sonar la alarma y habla |
 | `RECEIVE_BOOT_COMPLETED` | Reprogramar alarma y recordatorios al encender |
 | `WAKE_LOCK`, `VIBRATE` | Mantener el celular despierto mientras suena, y vibrar |
+| `RECORD_AUDIO`, `FOREGROUND_SERVICE_MICROPHONE` | "Hey Jarvis" (solo si lo enciendes; se pide al activarlo) |
+| `SYSTEM_ALERT_WINDOW` | Abrir la ventana de JARVIS sobre otras apps al llamarlo |
 
-No pide ubicación, micrófono, cámara ni contactos.
+No pide ubicación, cámara ni contactos. El micrófono solo se usa si enciendes
+"Hey Jarvis" o pulsas *Talk to JARVIS*.
 
 ## Hoja de ruta
 
@@ -193,7 +343,12 @@ No pide ubicación, micrófono, cámara ni contactos.
 | 1 | Tareas, hábitos, rutina, alarma con voz y clima, recordatorios, copia de seguridad | ✅ Hecho (falta probar en el celular) |
 | 1.1 | Check-ins: JARVIS pregunta por tus hábitos durante el día y respondes desde la notificación | ✅ Hecho (v0.2) |
 | 2 | Notas tipo segundo cerebro (bandeja + PARA + búsqueda) | ✅ Básico hecho |
-| 3 | Capa "Jarvis" con IA: chat con Claude que lee y edita tus datos, por voz | Pendiente (requiere una API key tuya) |
-| — | Ideas: recordatorios de agua cada X horas, widget, Google Calendar en el resumen | Pendiente |
+| 2.1 | Proyectos con avance, fecha límite y siguiente acción | ✅ Hecho (v0.3) |
+| 2.2 | Captura rápida: widget, panel rápido, atajos, compartir y voz | ✅ Hecho (v0.4) |
+| 2.3 | "Hey Jarvis" sin internet | ✅ Hecho (v0.5) |
+| 3 | IA gratis: en el celular, en la nube con clave gratis, o en la app de Claude | ✅ Hecho (v0.6) |
+| — | Ideas: que la IA cree y edite tareas por ti, "Oye Jarvis" en español, Google Calendar en el resumen | Pendiente |
 
 Datos del clima: [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0).
+Modelos de "Hey Jarvis": openWakeWord, CC BY-NC-SA 4.0 (uso personal, no comercial;
+ver `src/main/assets/wakeword/NOTICE.md`). Modelos de IA del celular: Apache 2.0.
