@@ -3,6 +3,7 @@ package com.jarvis.app.ai
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -75,8 +76,11 @@ class CloudAiTest {
 
     @Test
     fun `empty answers, bad addresses and no connection`() {
+        // Siempre se queda pensando: un segundo intento con mas espacio y luego el error.
         server.handler = { 200 to FakeAiServer.chatReply("", finish = "length") }
-        assertTrue(expectError { CloudAi(server.baseUrl, "k").chat("m", listOf(ChatMessage("user", "hi"))) }.startsWith("The answer was too long"))
+        val thinking = expectError { CloudAi(server.baseUrl, "k").chat("m", listOf(ChatMessage("user", "hi")), maxTokens = 60) }
+        assertTrue(thinking, thinking.startsWith("This model used all its space thinking"))
+        assertEquals(listOf(60, CloudAi.RETRY_TOKENS), server.requests.map { JSONObject(it.body).getInt("max_tokens") })
         assertTrue(expectError { CloudAi("", "k").models() }.startsWith("The service address is missing"))
         assertTrue(expectError { CloudAi(server.baseUrl, "k").chat("", listOf()) }.startsWith("Choose a model"))
         // Sin servidor: un puerto ocupado por un socket que no escucha. (Cerrar el
@@ -92,5 +96,46 @@ class CloudAiTest {
                 message.startsWith("Couldn't reach the service") || message.startsWith("The service took too long")
             )
         }
+    }
+
+    @Test
+    fun `a model that ran out of space thinking gets a second try with more space`() {
+        server.handler = { request ->
+            val budget = JSONObject(request.body).getInt("max_tokens")
+            200 to if (budget < CloudAi.RETRY_TOKENS) FakeAiServer.chatReply("", finish = "length")
+            else FakeAiServer.chatReply("Hello Julian, ready to work!")
+        }
+        val answer = CloudAi(server.baseUrl, "k").chat(
+            "openai/gpt-oss-120b", listOf(ChatMessage("user", "Say hello")), maxTokens = 60, reasoningEffort = "low"
+        )
+        assertEquals("Hello Julian, ready to work!", answer)
+        assertEquals(2, server.requests.size)
+        assertEquals("low", JSONObject(server.requests[0].body).getString("reasoning_effort"))
+        assertEquals("low", JSONObject(server.requests[1].body).getString("reasoning_effort"))
+
+        // Cortada a medias: se devuelve lo que llego, con puntos suspensivos.
+        server.handler = { 200 to FakeAiServer.chatReply("First, call the bank", finish = "length") }
+        assertEquals("First, call the bank…", CloudAi(server.baseUrl, "k").chat("m", listOf(ChatMessage("user", "hi"))))
+    }
+
+    @Test
+    fun `a model that rejects reasoning_effort is asked again without it`() {
+        server.handler = { request ->
+            if (JSONObject(request.body).has("reasoning_effort")) {
+                400 to """{"error":{"message":"reasoning_effort is not supported with this model"}}"""
+            } else {
+                200 to FakeAiServer.chatReply("Hi!")
+            }
+        }
+        assertEquals("Hi!", CloudAi(server.baseUrl, "k").chat("llama", listOf(ChatMessage("user", "hi")), reasoningEffort = "low"))
+        assertEquals(2, server.requests.size)
+        assertFalse(JSONObject(server.requests[1].body).has("reasoning_effort"))
+
+        // Sin reasoning_effort, un 400 es un error normal (sin repetir).
+        server.requests.clear()
+        server.handler = { 400 to """{"error":{"message":"bad"}}""" }
+        val message = expectError { CloudAi(server.baseUrl, "k").chat("llama", listOf(ChatMessage("user", "hi"))) }
+        assertTrue(message, message.startsWith("The service rejected the request"))
+        assertEquals(1, server.requests.size)
     }
 }

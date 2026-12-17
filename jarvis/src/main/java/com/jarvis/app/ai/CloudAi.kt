@@ -12,7 +12,10 @@ import java.net.UnknownHostException
 data class ChatMessage(val role: String, val content: String)
 
 /** Algo salio mal al hablar con la IA. [message] se muestra tal cual al usuario. */
-class AiException(message: String, cause: Throwable? = null) : Exception(message, cause)
+open class AiException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/** El servicio respondio con un error HTTP ([code]). */
+class AiHttpException(val code: Int, message: String) : AiException(message)
 
 /**
  * Cliente para servicios de IA en la nube con la API de chat de OpenAI
@@ -29,30 +32,60 @@ class CloudAi(
 ) {
     private val base = baseUrl.trim().trimEnd('/')
 
-    /** Envia la conversacion y devuelve la respuesta de la IA. */
-    fun chat(model: String, messages: List<ChatMessage>, maxTokens: Int = 700, temperature: Double = 0.5): String {
+    /**
+     * Envia la conversacion y devuelve la respuesta de la IA.
+     *
+     * Los modelos que "piensan" antes de responder (gpt-oss, Gemini, Qwen3,
+     * DeepSeek R1...) gastan parte de [maxTokens] pensando. [reasoningEffort]
+     * les pide pensar poco; si el servicio no lo acepta, se repite sin el. Y si
+     * se quedan sin espacio antes de responder, se repite una vez con mas.
+     */
+    fun chat(
+        model: String,
+        messages: List<ChatMessage>,
+        maxTokens: Int = 2048,
+        temperature: Double = 0.5,
+        reasoningEffort: String? = null
+    ): String {
         if (model.isBlank()) throw AiException("Choose a model first (Settings › AI › Load models).")
-        val body = JSONObject()
-            .put("model", model)
-            .put("messages", JSONArray().apply {
-                messages.forEach { put(JSONObject().put("role", it.role).put("content", it.content)) }
-            })
-            .put("max_tokens", maxTokens)
-            .put("temperature", temperature)
-            .put("stream", false)
-        val json = request("POST", "/chat/completions", body.toString())
-        val choice = json.optJSONArray("choices")?.optJSONObject(0)
-            ?: throw AiException("The AI sent an empty answer. Try again.")
-        val content = choice.optJSONObject("message")?.optString("content").orEmpty()
-        val text = AiText.clean(content)
-        if (text.isBlank()) {
-            val reason = choice.optString("finish_reason")
+        var effort = reasoningEffort
+        var budget = maxTokens
+        while (true) {
+            val body = JSONObject()
+                .put("model", model)
+                .put("messages", JSONArray().apply {
+                    messages.forEach { put(JSONObject().put("role", it.role).put("content", it.content)) }
+                })
+                .put("max_tokens", budget)
+                .put("temperature", temperature)
+                .put("stream", false)
+            if (effort != null) body.put("reasoning_effort", effort)
+            val json = try {
+                request("POST", "/chat/completions", body.toString())
+            } catch (e: AiHttpException) {
+                // Este modelo no acepta reasoning_effort: otra vez, sin el.
+                if (effort != null && e.code == 400) {
+                    effort = null
+                    continue
+                }
+                throw e
+            }
+            val choice = json.optJSONArray("choices")?.optJSONObject(0)
+                ?: throw AiException("The AI sent an empty answer. Try again.")
+            val content = choice.optJSONObject("message")?.optString("content").orEmpty()
+            val text = AiText.clean(content)
+            val cut = choice.optString("finish_reason") == "length"
+            if (text.isNotBlank()) return if (cut) "$text…" else text
+            if (cut && budget < RETRY_TOKENS) {
+                // Gasto todo el espacio pensando: una vez mas, con mas espacio.
+                budget = RETRY_TOKENS
+                continue
+            }
             throw AiException(
-                if (reason == "length") "The answer was too long and got cut. Try a shorter question."
+                if (cut) "This model used all its space thinking and didn't answer. Try again or choose another model in Settings › AI › Model."
                 else "The AI sent an empty answer. Try again or choose another model."
             )
         }
-        return text
     }
 
     /** Los modelos que ofrece el servicio (ids tal como los devuelve). */
@@ -94,7 +127,7 @@ class CloudAi(
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) throw AiException(errorMessage(code, text))
+            if (code !in 200..299) throw AiHttpException(code, errorMessage(code, text))
             return try {
                 JSONObject(text)
             } catch (e: Exception) {
@@ -114,6 +147,9 @@ class CloudAi(
     }
 
     companion object {
+        /** Espacio del segundo intento cuando el modelo se quedo pensando. */
+        const val RETRY_TOKENS = 4096
+
         /** Traduce los errores HTTP a algo que se entienda. */
         fun errorMessage(code: Int, body: String): String {
             val detail = try {

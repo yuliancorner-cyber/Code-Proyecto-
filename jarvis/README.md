@@ -9,7 +9,7 @@ La app está **en inglés**, con tema negro AMOLED y acento cian.
 - **Internet:** para el clima (Open-Meteo, sin clave y sin GPS), para descargar un
   modelo de IA si lo pides, y para la IA en la nube **solo si la activas**. Todo lo
   demás vive en el celular.
-- **Versión actual:** 0.6.0
+- **Versión actual:** 0.6.1
 
 ## Qué hace
 

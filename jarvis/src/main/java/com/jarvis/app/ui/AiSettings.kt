@@ -436,7 +436,12 @@ private fun CloudSection(settings: Settings) {
                                 ?: throw AiException("This service didn't list any chat model.")
                             AppGraph.settings.update { it.copy(aiModel = model) }
                         }
-                        client.chat(model, listOf(ChatMessage("user", "Say hello to me in five words.")), maxTokens = 60)
+                        client.chat(
+                            model,
+                            listOf(ChatMessage("user", "Say hello to me in five words.")),
+                            maxTokens = 400,
+                            reasoningEffort = ModelChooser.reasoningEffort(model, provider)
+                        )
                     }
                     "It works: $answer"
                 } catch (e: AiException) {

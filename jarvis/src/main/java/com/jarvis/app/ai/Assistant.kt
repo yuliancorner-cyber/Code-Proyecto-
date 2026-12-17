@@ -124,7 +124,7 @@ object Assistant {
                     addAll(history.takeLast(8))
                     add(ChatMessage("user", question))
                 }
-                val text = client.chat(model, messages)
+                val text = client.chat(model, messages, reasoningEffort = ModelChooser.reasoningEffort(model, provider))
                 AiReply(text, sourceLabel(AppGraph.settings.value))
             }
 

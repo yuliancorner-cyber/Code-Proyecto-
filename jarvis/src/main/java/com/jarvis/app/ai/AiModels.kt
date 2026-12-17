@@ -196,6 +196,24 @@ object ModelChooser {
         return s
     }
 
+    /**
+     * Cuanto pedir que "piense" el modelo antes de responder (parametro
+     * reasoning_effort), o null para no enviarlo. Poco = respuestas mas rapidas
+     * y sin quedarse sin espacio. Si el modelo no lo acepta, CloudAi repite sin el.
+     */
+    fun reasoningEffort(model: String, provider: CloudProvider): String? {
+        val m = model.lowercase()
+        return when (provider) {
+            CloudProvider.GROQ -> when {
+                "gpt-oss" in m -> "low"
+                "qwen3" in m -> "none"
+                else -> null
+            }
+            CloudProvider.GEMINI -> if ("gemini" in m) "low" else null
+            CloudProvider.OPENROUTER, CloudProvider.CUSTOM -> if ("gpt-oss" in m) "low" else null
+        }
+    }
+
     /** "gemini-2.5-flash" -> 25 (version * 10) para preferir el mas nuevo. */
     private fun version(id: String): Int {
         val match = Regex("(\\d+)(?:\\.(\\d+))?").find(id) ?: return 0

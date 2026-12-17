@@ -78,4 +78,14 @@ class AiModelsTest {
         val long = AiText.forSpeech("One sentence here. ".repeat(100), maxChars = 100)
         assertTrue(long.joinToString(" ").length <= 100)
     }
+
+    @Test
+    fun `thinking models are asked to think little`() {
+        assertEquals("low", ModelChooser.reasoningEffort("openai/gpt-oss-120b", CloudProvider.GROQ))
+        assertEquals("none", ModelChooser.reasoningEffort("qwen/qwen3-32b", CloudProvider.GROQ))
+        assertEquals(null, ModelChooser.reasoningEffort("llama-3.3-70b-versatile", CloudProvider.GROQ))
+        assertEquals("low", ModelChooser.reasoningEffort("gemini-2.5-flash", CloudProvider.GEMINI))
+        assertEquals("low", ModelChooser.reasoningEffort("openai/gpt-oss-20b:free", CloudProvider.OPENROUTER))
+        assertEquals(null, ModelChooser.reasoningEffort("meta-llama/llama-3.3-70b-instruct:free", CloudProvider.OPENROUTER))
+    }
 }
