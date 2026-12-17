@@ -121,6 +121,17 @@ object BackupCodec {
         .put("voiceLanguage", s.voiceLanguage)
         .put("wakeWordEnabled", s.wakeWordEnabled)
         .put("wakeWordThreshold", s.wakeWordThreshold.toDouble())
+        // IA: las preferencias si; la clave del servicio NUNCA (esta en SecretStore).
+        .put("aiEngine", s.aiEngine)
+        .put("aiProvider", s.aiProvider)
+        .put("aiModel", s.aiModel)
+        .put("aiBaseUrl", s.aiBaseUrl)
+        .put("aiLocalModel", s.aiLocalModel)
+        .put("aboutMe", s.aboutMe)
+        .put("aiShareTasks", s.aiShareTasks)
+        .put("aiShareProjects", s.aiShareProjects)
+        .put("aiShareHabits", s.aiShareHabits)
+        .put("aiShareNotes", s.aiShareNotes)
 
     private fun settings(o: JSONObject): Settings {
         val d = Settings()
@@ -150,7 +161,17 @@ object BackupCodec {
                 ?: d.checkInTimes,
             voiceLanguage = o.optString("voiceLanguage", d.voiceLanguage),
             wakeWordEnabled = o.optBoolean("wakeWordEnabled", d.wakeWordEnabled),
-            wakeWordThreshold = o.optDouble("wakeWordThreshold", d.wakeWordThreshold.toDouble()).toFloat()
+            wakeWordThreshold = o.optDouble("wakeWordThreshold", d.wakeWordThreshold.toDouble()).toFloat(),
+            aiEngine = o.optString("aiEngine", d.aiEngine),
+            aiProvider = o.optString("aiProvider", d.aiProvider),
+            aiModel = o.optString("aiModel", d.aiModel),
+            aiBaseUrl = o.optString("aiBaseUrl", d.aiBaseUrl),
+            aiLocalModel = o.optString("aiLocalModel", d.aiLocalModel),
+            aboutMe = o.optString("aboutMe", d.aboutMe),
+            aiShareTasks = o.optBoolean("aiShareTasks", d.aiShareTasks),
+            aiShareProjects = o.optBoolean("aiShareProjects", d.aiShareProjects),
+            aiShareHabits = o.optBoolean("aiShareHabits", d.aiShareHabits),
+            aiShareNotes = o.optBoolean("aiShareNotes", d.aiShareNotes)
         )
     }
 

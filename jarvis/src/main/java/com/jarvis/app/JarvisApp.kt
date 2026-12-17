@@ -1,12 +1,15 @@
 package com.jarvis.app
 
 import android.app.Application
+import com.jarvis.app.ai.Assistant
 import com.jarvis.app.alarm.AlarmScheduler
+import com.jarvis.app.capture.VoiceActions
 import com.jarvis.app.capture.CaptureWidget
 import com.jarvis.app.capture.Shortcuts
 import com.jarvis.app.data.AppGraph
 import com.jarvis.app.reminders.Notifications
 import com.jarvis.app.reminders.ReminderScheduler
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -20,11 +23,23 @@ class JarvisApp : Application() {
         Notifications.ensureChannels(this)
         Shortcuts.install(this)
         CaptureWidget.Refresher.startIfPlaced(this)
+        // Lo que dices y no es una orden ("¿que deberia hacer primero?") lo
+        // responde la IA, si la activaste en Ajustes.
+        VoiceActions.askAi = { question ->
+            if (Assistant.isOn(AppGraph.settings.value)) Assistant.ask(question) else null
+        }
 
         // Por si el sistema borro lo programado (p. ej. tras forzar el cierre).
-        AppGraph.scope.launch {
+        startup = AppGraph.scope.launch {
             AlarmScheduler.schedule(this@JarvisApp)
             ReminderScheduler.sync(this@JarvisApp)
         }
+    }
+
+    companion object {
+        /** El trabajo del arranque. Las pruebas esperan a que termine antes de empezar. */
+        @Volatile
+        var startup: Job? = null
+            private set
     }
 }

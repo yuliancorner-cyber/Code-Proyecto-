@@ -200,6 +200,18 @@ class Repo(private val context: Context, private val db: AppDatabase) {
     /** Captura rapida: una nota a la bandeja de entrada. */
     suspend fun quickNote(text: String): Long = saveNote(Note(body = text.trim()))
 
+    /** Todos los datos ahora mismo (para la voz y la IA, fuera de las pantallas). */
+    suspend fun snapshot(): AppData = AppData(
+        tasks = tasks.all(),
+        subtasks = tasks.allSubtasks(),
+        habits = habits.all(),
+        habitChecks = habits.allChecks(),
+        routineSteps = routine.steps(),
+        routineChecks = routine.allChecks(),
+        notes = notes.all(),
+        projects = projects.all()
+    )
+
     suspend fun deleteNote(id: Long) = notes.delete(id)
 
     // ---------------------------------------------------------- Proyectos

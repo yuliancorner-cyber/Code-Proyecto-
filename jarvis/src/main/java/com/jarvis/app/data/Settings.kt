@@ -50,7 +50,26 @@ data class Settings(
     /** "Hey Jarvis": escuchar la palabra de activacion (apagado por defecto). */
     val wakeWordEnabled: Boolean = false,
     /** Probabilidad minima para activarse (mas baja = mas sensible). */
-    val wakeWordThreshold: Float = 0.5f
+    val wakeWordThreshold: Float = 0.5f,
+
+    // IA gratuita (ver el paquete ai). Apagada hasta que la configures.
+    /** OFF, LOCAL (dentro del celular) o CLOUD (servicio gratis con clave). */
+    val aiEngine: String = "OFF",
+    /** Servicio en la nube: GROQ, GEMINI, OPENROUTER o CUSTOM. */
+    val aiProvider: String = "GROQ",
+    /** Modelo en la nube ("" = el recomendado de la lista del servicio). */
+    val aiModel: String = "",
+    /** Direccion del servicio propio (solo CUSTOM). */
+    val aiBaseUrl: String = "",
+    /** Modelo dentro del celular: id de LocalModels o "file:nombre.litertlm". */
+    val aiLocalModel: String = "",
+    /** "Sobre mi": lo que JARVIS debe saber de ti (metas, trabajo, gustos). */
+    val aboutMe: String = "",
+    /** Que datos puede ver la IA. */
+    val aiShareTasks: Boolean = true,
+    val aiShareProjects: Boolean = true,
+    val aiShareHabits: Boolean = true,
+    val aiShareNotes: Boolean = true
 ) {
     companion object {
         const val VOICE_SPANISH = "es-CO"
@@ -63,6 +82,32 @@ data class Settings(
         } else null
 
     val alarmMinutes: Int get() = alarmHour * 60 + alarmMinute
+
+    val aiScope: com.jarvis.app.logic.AiScope
+        get() = com.jarvis.app.logic.AiScope(aiShareTasks, aiShareProjects, aiShareHabits, aiShareNotes)
+}
+
+/**
+ * Claves de los servicios de IA, en un archivo aparte ("secrets") que NO entra
+ * en las copias de seguridad (ver res/xml/backup_rules.xml) ni en el archivo
+ * que exporta la app. Una clave por servicio.
+ */
+class SecretStore(context: Context) {
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences("secrets", Context.MODE_PRIVATE)
+
+    private val version = MutableStateFlow(0)
+    /** Cambia cada vez que se guarda o borra una clave (para refrescar Ajustes). */
+    val changes: StateFlow<Int> = version
+
+    fun apiKey(provider: String): String = prefs.getString("key_$provider", "").orEmpty()
+
+    fun setApiKey(provider: String, key: String) {
+        prefs.edit().putString("key_$provider", key.trim()).apply()
+        version.value++
+    }
+
+    fun hasKey(provider: String): Boolean = apiKey(provider).isNotBlank()
 }
 
 /**
@@ -118,7 +163,17 @@ class SettingsStore(context: Context) {
                 ?: d.checkInTimes,
             voiceLanguage = prefs.getString("voiceLanguage", d.voiceLanguage) ?: d.voiceLanguage,
             wakeWordEnabled = prefs.getBoolean("wakeWordEnabled", d.wakeWordEnabled),
-            wakeWordThreshold = prefs.getFloat("wakeWordThreshold", d.wakeWordThreshold)
+            wakeWordThreshold = prefs.getFloat("wakeWordThreshold", d.wakeWordThreshold),
+            aiEngine = prefs.getString("aiEngine", d.aiEngine) ?: d.aiEngine,
+            aiProvider = prefs.getString("aiProvider", d.aiProvider) ?: d.aiProvider,
+            aiModel = prefs.getString("aiModel", d.aiModel) ?: d.aiModel,
+            aiBaseUrl = prefs.getString("aiBaseUrl", d.aiBaseUrl) ?: d.aiBaseUrl,
+            aiLocalModel = prefs.getString("aiLocalModel", d.aiLocalModel) ?: d.aiLocalModel,
+            aboutMe = prefs.getString("aboutMe", d.aboutMe) ?: d.aboutMe,
+            aiShareTasks = prefs.getBoolean("aiShareTasks", d.aiShareTasks),
+            aiShareProjects = prefs.getBoolean("aiShareProjects", d.aiShareProjects),
+            aiShareHabits = prefs.getBoolean("aiShareHabits", d.aiShareHabits),
+            aiShareNotes = prefs.getBoolean("aiShareNotes", d.aiShareNotes)
         )
     }
 
@@ -147,6 +202,16 @@ class SettingsStore(context: Context) {
             .putString("voiceLanguage", s.voiceLanguage)
             .putBoolean("wakeWordEnabled", s.wakeWordEnabled)
             .putFloat("wakeWordThreshold", s.wakeWordThreshold)
+            .putString("aiEngine", s.aiEngine)
+            .putString("aiProvider", s.aiProvider)
+            .putString("aiModel", s.aiModel)
+            .putString("aiBaseUrl", s.aiBaseUrl)
+            .putString("aiLocalModel", s.aiLocalModel)
+            .putString("aboutMe", s.aboutMe)
+            .putBoolean("aiShareTasks", s.aiShareTasks)
+            .putBoolean("aiShareProjects", s.aiShareProjects)
+            .putBoolean("aiShareHabits", s.aiShareHabits)
+            .putBoolean("aiShareNotes", s.aiShareNotes)
             .apply()
     }
 }

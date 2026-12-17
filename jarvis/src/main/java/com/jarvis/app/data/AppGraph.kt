@@ -22,6 +22,7 @@ object AppGraph {
     /** Las piezas que dependen del contexto de la app. Se crean juntas en [init]. */
     private class Graph(val appContext: Context) {
         val settings: SettingsStore by lazy { SettingsStore(appContext) }
+        val secrets: SecretStore by lazy { SecretStore(appContext) }
         val db: AppDatabase by lazy { AppDatabase.create(appContext) }
         val weather: WeatherRepo by lazy { WeatherRepo(appContext, settings) }
         val repo: Repo by lazy { Repo(appContext, db) }
@@ -47,6 +48,8 @@ object AppGraph {
 
     val appContext: Context get() = graph.appContext
     val settings: SettingsStore get() = graph.settings
+    /** Claves de la IA en la nube (fuera de las copias de seguridad). */
+    val secrets: SecretStore get() = graph.secrets
     val db: AppDatabase get() = graph.db
     val weather: WeatherRepo get() = graph.weather
     val repo: Repo get() = graph.repo

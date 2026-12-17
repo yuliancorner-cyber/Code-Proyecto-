@@ -25,6 +25,8 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.jarvis.app.R
 import com.jarvis.app.capture.CaptureActivity
 import com.jarvis.app.capture.CaptureWidget
+import com.jarvis.app.ai.AiException
+import com.jarvis.app.ai.AiReply
 import com.jarvis.app.capture.VoiceActions
 import com.jarvis.app.data.AppGraph
 import com.jarvis.app.data.Task
@@ -130,15 +132,28 @@ class CaptureTest {
         assertTrue(saved.spoken.single().contains("saved it as a note"))
         assertEquals("la reunión fue muy productiva", repo.notes.all().single().body)
 
-        VoiceActions.askAi = { question -> "You asked: $question" }
+        VoiceActions.askAi = { question -> AiReply("**Respuesta:** preguntaste $question", "Test AI") }
         val answered = VoiceActions.run("Jarvis, ¿cuál es la capital de Francia?")
-        assertEquals(listOf("You asked: ¿cuál es la capital de Francia?"), answered.spoken)
+        assertEquals(listOf("Respuesta: preguntaste ¿cuál es la capital de Francia?"), answered.spoken)
+        assertTrue(answered.spanish)
+        assertEquals("Test AI", answered.aiSource)
         assertEquals(1, repo.notes.all().size)
 
-        // Si la IA falla, no se pierde nada: va a la bandeja.
-        VoiceActions.askAi = { throw IllegalStateException("offline") }
-        VoiceActions.run("otra idea suelta")
+        // IA apagada (devuelve null): a la bandeja, como antes.
+        VoiceActions.askAi = { null }
+        VoiceActions.run("otra idea")
         assertEquals(2, repo.notes.all().size)
+
+        // Si la IA falla, se explica por que y no se pierde nada: va a la bandeja.
+        VoiceActions.askAi = { throw AiException("No internet connection (or the service address is wrong).") }
+        val failed = VoiceActions.run("otra idea suelta")
+        assertEquals(
+            listOf("No internet connection (or the service address is wrong).", "I saved it as a note in your Inbox."),
+            failed.spoken
+        )
+        assertEquals(3, repo.notes.all().size)
+        VoiceActions.askAi = { throw IllegalStateException("boom") }
+        assertEquals("The AI failed.", VoiceActions.run("una mas").spoken.first())
     }
 
     // ------------------------------------------------ Ventana de captura

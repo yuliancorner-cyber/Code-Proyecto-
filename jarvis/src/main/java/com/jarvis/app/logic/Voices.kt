@@ -130,6 +130,37 @@ object VoicePicker {
         return parts.joinToString(" · ")
     }
 
+    // Voces de Google en espanol que suenan masculinas (segun listados de la
+    // comunidad; no esta confirmado). El tono grave se logra igual con "pitch".
+    private val LIKELY_MALE_SPANISH = setOf("esd", "eed", "eef")
+
+    fun isSpanish(voice: VoiceOption): Boolean = voice.language.lowercase() in setOf("es", "spa")
+
+    /**
+     * La voz para leer textos en espanol (respuestas de la IA): sin internet,
+     * masculina si se puede, y con acento latinoamericano antes que de Espana.
+     */
+    fun chooseSpanish(voices: List<VoiceOption>): VoiceOption? =
+        voices.filter { isSpanish(it) && it.installed }
+            .sortedWith(
+                compareBy<VoiceOption> { it.needsNetwork }
+                    .thenByDescending {
+                        when {
+                            gender(it.name) == VoiceGender.MALE -> 100
+                            gender(it.name) == VoiceGender.FEMALE -> 0
+                            shortId(it.name) in LIKELY_MALE_SPANISH -> 80
+                            else -> 20
+                        } + when (it.country.uppercase()) {
+                            "CO", "COL" -> 9
+                            "US", "USA", "MX", "MEX", "419" -> 6
+                            "ES", "ESP" -> 2
+                            else -> 4
+                        }
+                    }
+                    .thenBy { it.name }
+            )
+            .firstOrNull()
+
     fun pitchLabel(pitch: Float): String = when {
         pitch <= 0.7f -> "Very deep"
         pitch < 0.95f -> "Deep"

@@ -20,8 +20,8 @@ android {
         targetSdk = 35
 
         // versionCode DEBE subir en cada APK que instales encima de otro.
-        versionCode = 5
-        versionName = "0.5.0"
+        versionCode = 6
+        versionName = "0.6.0"
 
         manifestPlaceholders["appName"] = "JARVIS"
 
@@ -78,6 +78,11 @@ android {
                 // jarvis/build/screenshots (ver README).
                 it.systemProperty("roborazzi.test.record", providers.gradleProperty("screenshots").isPresent)
                 it.maxHeapSize = "2g"
+                // Ruta de un modelo .litertlm para probar la IA del celular en el PC
+                // (opcional, ver LocalAiTest).
+                it.systemProperty("jarvis.aiModel", providers.gradleProperty("aiModel").getOrElse(""))
+                // LiteRT-LM de escritorio necesita Java 25: -PaiJava=/ruta/al/jdk-25
+                providers.gradleProperty("aiJava").orNull?.let { home -> it.executable = "$home/bin/java" }
             }
         }
     }
@@ -102,6 +107,14 @@ dependencies {
 
     // "Hey Jarvis": modelos de deteccion de la palabra de activacion.
     implementation(libs.onnxruntime.android)
+    // IA dentro del celular (gratis y sin internet): modelos .litertlm.
+    implementation(libs.litertlm.android)
+    constraints {
+        // LiteRT-LM trae lifecycle 2.10, que a su vez sube Compose runtime a 1.9.
+        // Se fija aqui para que la app y las pruebas del PC usen las mismas
+        // versiones (las pruebas no cargan LiteRT-LM para Android).
+        implementation("androidx.lifecycle:lifecycle-runtime:2.10.0")
+    }
 
     // Base de datos Room: tareas, habitos, rutina y notas.
     implementation(libs.androidx.room.runtime)
@@ -123,6 +136,8 @@ dependencies {
     testImplementation(libs.roborazzi.compose)
     // ONNX Runtime de escritorio: las pruebas de "Hey Jarvis" corren en el PC.
     testImplementation(libs.onnxruntime.jvm)
+    // LiteRT-LM de escritorio: prueba la IA del celular con un modelo real.
+    testImplementation(libs.litertlm.jvm)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.ui.test.junit4)
@@ -135,10 +150,14 @@ kotlin {
     }
 }
 
-// En las pruebas del PC se usa ONNX Runtime de escritorio en lugar de la version
-// para Android (que trae librerias nativas que solo funcionan en el celular).
+// En las pruebas del PC se usan ONNX Runtime y LiteRT-LM de escritorio en lugar
+// de las versiones para Android (traen librerias nativas que solo funcionan en
+// el celular).
 configurations.configureEach {
     if (name.contains("UnitTest") && name.endsWith("RuntimeClasspath")) {
         exclude(group = "com.microsoft.onnxruntime", module = "onnxruntime-android")
+        exclude(group = "com.google.ai.edge.litertlm", module = "litertlm-android")
+        exclude(group = "com.google.ai.edge.litert", module = "litert")
+        exclude(group = "com.google.ai.edge.litert", module = "litert-gpu")
     }
 }

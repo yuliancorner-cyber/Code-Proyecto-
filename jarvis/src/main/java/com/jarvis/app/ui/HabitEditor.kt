@@ -274,6 +274,22 @@ fun HabitEditorScreen(habitId: Long?, onClose: () -> Unit) {
             )
         }
 
+        FieldLabel("Privacy")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Private from AI", style = MaterialTheme.typography.bodyLarge, color = TextPrimary)
+                Text(
+                    "Never shared with the AI or with Claude",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+            }
+            Switch(
+                checked = habit.aiPrivate,
+                onCheckedChange = { habit = habit.copy(aiPrivate = it) }
+            )
+        }
+
         if (habitId != null) {
             FieldLabel("Order in the list")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 24.dp)) {

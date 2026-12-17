@@ -206,6 +206,48 @@ class ScreensTest {
     }
 
     @Test
+    fun `ask JARVIS answers with the AI and Settings shows the AI options`() {
+        fillSampleData()
+        com.jarvis.app.ai.FakeAiServer().use { server ->
+            server.handler = { request ->
+                if (request.path == "/v1/models") 200 to """{"data":[{"id":"llama3.2"}]}"""
+                else 200 to com.jarvis.app.ai.FakeAiServer.chatReply(
+                    "Here's a plan for today:\n- **8:00 AM** Study calculus in the library (start with chapter 3).\n" +
+                        "- **3:00 PM** Call the bank.\n- Before bed: renew your ID is overdue, so book it for tomorrow.\n" +
+                        "Your water is at 3 of 8 glasses. Keep going!"
+                )
+            }
+            AppGraph.settings.update {
+                it.copy(aiEngine = "CLOUD", aiProvider = "CUSTOM", aiBaseUrl = server.baseUrl, aboutMe = "Engineering student.")
+            }
+            show { JarvisRoot() }
+            waitForText("Study calculus")
+            compose.onNodeWithText("Ask JARVIS").performClick()
+            waitForText("Plan my day")
+            compose.onNodeWithText("Plan my day").performClick()
+            waitForText("Here's a plan for today:", substring = true)
+            // Arriba (quien responde) y debajo de la respuesta.
+            assertEquals(2, compose.onAllNodesWithText("Cloud · llama3.2").fetchSemanticsNodes().size)
+            shot("16-ask-jarvis")
+            com.jarvis.app.ai.AskSession.clear()
+        }
+
+        // Ajustes con la IA del celular elegida: la lista de modelos.
+        AppGraph.settings.update { it.copy(aiEngine = "LOCAL", aiLocalModel = "gemma-4-e2b") }
+        compose.onNodeWithContentDescription("Back").performClick()
+        openTab("Settings")
+        waitForText("Gemma 4 E2B · 2.5 GB")
+        compose.onNodeWithText("Qwen2.5 1.5B · 1.6 GB").assertExists()
+        shot("17-settings-ai")
+
+        // Y con la nube (Groq) sin clave todavía.
+        AppGraph.settings.update { it.copy(aiEngine = "CLOUD", aiProvider = "GROQ", aiModel = "") }
+        waitForText("Test the connection")
+        compose.onNodeWithText("Automatic").assertExists()
+        shot("18-settings-ai-cloud")
+    }
+
+    @Test
     fun `checking a task and a habit on Today updates the progress`() {
         fillSampleData()
         show { JarvisRoot() }

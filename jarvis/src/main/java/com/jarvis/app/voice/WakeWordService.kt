@@ -259,7 +259,7 @@ class WakeWordService : Service() {
                 AppGraph.scope.launch {
                     val result = VoiceActions.run(text)
                     showStatus(result.spoken.joinToString(" ") + (result.detail?.let { "\n$it" } ?: ""), reply = true)
-                    voice.speak(result.spoken, VoiceStyle.from(AppGraph.settings.value))
+                    voice.speak(result.spoken, VoiceStyle.from(AppGraph.settings.value, result.spanish))
                     main.post { resume() }
                 }
             },

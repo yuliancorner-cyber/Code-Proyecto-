@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Button
@@ -102,7 +103,8 @@ fun TodayScreen(
     onOpenHabit: (Long) -> Unit,
     onEditRoutine: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenProject: (Long) -> Unit = {}
+    onOpenProject: (Long) -> Unit = {},
+    onAsk: () -> Unit = {}
 ) {
     val day = today.toEpochDay()
     val is24 = is24Hour()
@@ -220,6 +222,29 @@ fun TodayScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary
                         )
+                    }
+                }
+            }
+
+            item(key = "ask") {
+                JarvisCard(onClick = onAsk, padding = 14.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = Cyan,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Ask JARVIS", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                            Text(
+                                if (com.jarvis.app.ai.Assistant.isOn(settings)) "Plan your day, review habits, connect ideas"
+                                else "Free AI for your day, habits and notes",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSecondary
+                            )
+                        }
                     }
                 }
             }

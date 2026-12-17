@@ -364,9 +364,10 @@ private fun VoicePanel(onClose: () -> Unit, onType: () -> Unit) {
                     val r = VoiceActions.run(text)
                     result = r
                     phase = VoicePhase.DONE
-                    speaker.speak(r.spoken, VoiceStyle.from(AppGraph.settings.value))
-                    // Manos libres: se cierra solo al terminar de hablar.
-                    delay(2_500)
+                    speaker.speak(r.spoken, VoiceStyle.from(AppGraph.settings.value, r.spanish))
+                    // Manos libres: se cierra solo al terminar de hablar (las
+                    // respuestas de la IA se quedan un poco mas para leerlas).
+                    delay(if (r.aiSource != null) 8_000 else 2_500)
                     if (!touched) onClose()
                 }
             },
@@ -421,7 +422,7 @@ private fun VoicePanel(onClose: () -> Unit, onType: () -> Unit) {
         Text(
             when (phase) {
                 VoicePhase.IDLE, VoicePhase.LISTENING -> "Listening…"
-                VoicePhase.WORKING -> "On it…"
+                VoicePhase.WORKING -> if (com.jarvis.app.ai.Assistant.isOn(settings)) "Thinking…" else "On it…"
                 VoicePhase.DONE -> ""
                 VoicePhase.ERROR -> ""
             },
@@ -451,6 +452,7 @@ private fun VoicePanel(onClose: () -> Unit, onType: () -> Unit) {
                 } else {
                     for (line in r.spoken) Text(line, style = MaterialTheme.typography.bodyLarge, color = TextPrimary)
                     r.detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Cyan) }
+                    r.aiSource?.let { Text("AI · $it", style = MaterialTheme.typography.labelSmall, color = TextSecondary) }
                 }
             }
         }

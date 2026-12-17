@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Reglas de copia de seguridad para Android 11 y anteriores. -->
+<!-- Reglas de copia de seguridad para Android 11 y anteriores.
+     No se copian: la clave de la IA en la nube (secrets.xml) ni los modelos de
+     IA descargados (pesan cientos de MB; Google solo guarda 25 MB por app). -->
 <full-backup-content>
+    <exclude domain="sharedpref" path="secrets.xml" />
+    <exclude domain="external" path="models/" />
 </full-backup-content>

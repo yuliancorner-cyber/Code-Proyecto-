@@ -53,6 +53,8 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <!-- ...y la app de Claude, para enviarle tu contexto ("Send to Claude"). -->
+        <package android:name="com.anthropic.claude" />
     </queries>
 
     <application

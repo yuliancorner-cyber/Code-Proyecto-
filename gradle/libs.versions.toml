@@ -41,6 +41,9 @@ roborazzi = "1.40.1"
 # ONNX Runtime: ejecuta los modelos de "Hey Jarvis" dentro del celular.
 # En las pruebas del PC se usa la version de escritorio (misma API).
 onnxruntime = "1.32.0"
+# LiteRT-LM (Google): ejecuta modelos de lenguaje (IA) dentro del celular, sin
+# internet. En las pruebas del PC se usa la version de escritorio (misma API).
+litertlm = "0.20.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -77,6 +80,8 @@ roborazzi = { group = "io.github.takahirom.roborazzi", name = "roborazzi", versi
 roborazzi-compose = { group = "io.github.takahirom.roborazzi", name = "roborazzi-compose", version.ref = "roborazzi" }
 onnxruntime-android = { group = "com.microsoft.onnxruntime", name = "onnxruntime-android", version.ref = "onnxruntime" }
 onnxruntime-jvm = { group = "com.microsoft.onnxruntime", name = "onnxruntime", version.ref = "onnxruntime" }
+litertlm-android = { group = "com.google.ai.edge.litertlm", name = "litertlm-android", version.ref = "litertlm" }
+litertlm-jvm = { group = "com.google.ai.edge.litertlm", name = "litertlm-jvm", version.ref = "litertlm" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

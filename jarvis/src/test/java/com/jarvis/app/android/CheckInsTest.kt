@@ -47,6 +47,9 @@ class CheckInsTest {
 
     @Before
     fun setUp() {
+        // Que la app termine de arrancar (programa la alarma de la manana y los
+        // avisos) antes de cambiar nada; si no, puede colarse a mitad de la prueba.
+        runBlocking { com.jarvis.app.JarvisApp.startup?.join() }
         AppGraph.settings.update { it.copy(setupDone = true) }
     }
 

@@ -118,7 +118,8 @@ internal fun updateAlarm(context: Context, change: (Settings) -> Settings) {
 fun SettingsScreen(
     data: AppData,
     settings: Settings,
-    onEditRoutine: () -> Unit
+    onEditRoutine: () -> Unit,
+    onAsk: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -195,6 +196,12 @@ fun SettingsScreen(
             JarvisCard(padding = 12.dp, modifier = Modifier.padding(top = 8.dp)) {
                 ValueRow("Name", settings.userName.ifBlank { "Not set" }, onClick = { showName = true })
             }
+        }
+
+        // --------------------------------------------------------------- IA
+        item(key = "ai") {
+            SectionLabel("AI")
+            AiCard(data = data, settings = settings, onAsk = onAsk, modifier = Modifier.padding(top = 8.dp))
         }
 
         // ------------------------------------------------------------- Clima
@@ -808,7 +815,7 @@ private fun appVersion(context: Context): String =
     }
 
 @Composable
-private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()

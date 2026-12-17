@@ -20,10 +20,16 @@ data class VoiceStyle(
     /** Por debajo de 1.0 la voz suena mas grave. */
     val pitch: Float = VoicePicker.PITCH_DEEP,
     /** Nombre de la voz elegida, o "" para la automatica (grave y masculina). */
-    val voiceName: String = ""
+    val voiceName: String = "",
+    /** "en" = ingles (lo normal en JARVIS); "es" = espanol (respuestas de la IA). */
+    val language: String = "en"
 ) {
     companion object {
         fun from(settings: Settings) = VoiceStyle(settings.speechRate, settings.voicePitch, settings.voiceName)
+
+        /** Igual que [from], pero en espanol si [spanish]. */
+        fun from(settings: Settings, spanish: Boolean) =
+            from(settings).copy(language = if (spanish) "es" else "en")
     }
 }
 
@@ -163,14 +169,20 @@ class Speaker(context: Context, private val asAlarm: Boolean) {
         tts.setSpeechRate(style.rate.coerceIn(0.5f, 2.0f))
         tts.setPitch(style.pitch.coerceIn(0.5f, 1.5f))
 
-        val choice = VoicePicker.choose(allVoices(), style.voiceName)
+        val spanish = style.language == "es"
+        val choice = if (spanish) VoicePicker.chooseSpanish(allVoices()) else VoicePicker.choose(allVoices(), style.voiceName)
         val voice = if (choice == null) null else try {
             tts.voices?.firstOrNull { it.name == choice.name }
         } catch (e: Exception) {
             null
         }
         val applied = voice != null && tts.setVoice(voice) == TextToSpeech.SUCCESS
-        if (!applied) {
+        if (!applied && spanish) {
+            for (locale in listOf(Locale("es", "US"), Locale("es", "MX"), Locale("es", "ES"), Locale("es"))) {
+                val result = tts.setLanguage(locale)
+                if (result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED) break
+            }
+        } else if (!applied) {
             // Sin lista de voces: ingles de EE. UU.; si el celular no lo tiene,
             // cualquier ingles; y si tampoco, la voz por defecto.
             for (locale in listOf(Locale.US, Locale.UK, Locale.ENGLISH)) {

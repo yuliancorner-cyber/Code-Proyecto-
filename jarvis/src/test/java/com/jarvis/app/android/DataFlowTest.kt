@@ -42,6 +42,13 @@ class DataFlowTest {
     private val repo get() = AppGraph.repo
     private val today: LocalDate get() = LocalDate.now()
 
+    @org.junit.Before
+    fun waitForStartup() = runBlocking {
+        // La app reprograma alarmas al arrancar; se espera para no mezclarlas con las de la prueba.
+        com.jarvis.app.JarvisApp.startup?.join()
+        Unit
+    }
+
     private fun scheduledAlarms() =
         shadowOf(context.getSystemService(AlarmManager::class.java)).scheduledAlarms
 

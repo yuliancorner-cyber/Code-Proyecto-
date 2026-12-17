@@ -54,6 +54,7 @@ private sealed interface Overlay {
     data object Routine : Overlay
     data class ProjectView(val id: Long) : Overlay
     data class ProjectEdit(val id: Long?) : Overlay
+    data object Ask : Overlay
 }
 
 /**
@@ -119,6 +120,15 @@ fun JarvisRoot() {
                 // Al borrarlo se cierran el editor y el detalle.
                 onDeleted = { stack = stack.filterNot { it is Overlay.ProjectView && it.id == current.id }.dropLast(1) }
             )
+            Overlay.Ask -> AskScreen(
+                data = data,
+                settings = settings,
+                onBack = close,
+                onOpenSettings = {
+                    stack = emptyList()
+                    tab = Tab.SETTINGS
+                }
+            )
             null -> {
                 // En cualquier pestana que no sea la primera, "atras" vuelve a Today.
                 BackHandler(enabled = tab != Tab.TODAY) { tab = Tab.TODAY }
@@ -159,7 +169,8 @@ fun JarvisRoot() {
                                 onOpenHabit = { open(Overlay.HabitEdit(it)) },
                                 onEditRoutine = { open(Overlay.Routine) },
                                 onOpenSettings = { tab = Tab.SETTINGS },
-                                onOpenProject = { open(Overlay.ProjectView(it)) }
+                                onOpenProject = { open(Overlay.ProjectView(it)) },
+                                onAsk = { open(Overlay.Ask) }
                             )
                             Tab.TASKS -> TasksScreen(
                                 data = data,
@@ -184,7 +195,8 @@ fun JarvisRoot() {
                             Tab.SETTINGS -> SettingsScreen(
                                 data = data,
                                 settings = settings,
-                                onEditRoutine = { open(Overlay.Routine) }
+                                onEditRoutine = { open(Overlay.Routine) },
+                                onAsk = { open(Overlay.Ask) }
                             )
                         }
                     }
