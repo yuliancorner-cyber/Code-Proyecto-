@@ -79,9 +79,18 @@ class CloudAiTest {
         assertTrue(expectError { CloudAi(server.baseUrl, "k").chat("m", listOf(ChatMessage("user", "hi"))) }.startsWith("The answer was too long"))
         assertTrue(expectError { CloudAi("", "k").models() }.startsWith("The service address is missing"))
         assertTrue(expectError { CloudAi(server.baseUrl, "k").chat("", listOf()) }.startsWith("Choose a model"))
-        val url = server.baseUrl
-        server.close()
-        val message = expectError { CloudAi(url, "k", connectTimeoutMs = 2_000).models() }
-        assertTrue(message, message.startsWith("Couldn't reach the service"))
+        // Sin servidor: un puerto ocupado por un socket que no escucha. (Cerrar el
+        // servidor y reusar su puerto fallaba a veces: el sistema puede darle ese
+        // mismo puerto a otra conexion.)
+        java.net.Socket().use { holder ->
+            holder.bind(java.net.InetSocketAddress("127.0.0.1", 0))
+            val url = "http://127.0.0.1:${holder.localPort}/v1"
+            val message = expectError { CloudAi(url, "k", connectTimeoutMs = 5_000).models() }
+            // Windows tarda en rechazar y a veces lo reporta como tiempo agotado.
+            assertTrue(
+                message,
+                message.startsWith("Couldn't reach the service") || message.startsWith("The service took too long")
+            )
+        }
     }
 }
