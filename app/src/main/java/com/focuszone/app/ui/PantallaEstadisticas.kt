@@ -43,17 +43,21 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.focuszone.app.R
+import com.focuszone.app.bloqueo.ModoDormir
 import com.focuszone.app.datos.RepositorioEstadisticas
 import com.focuszone.app.logica.CalculoEstadisticas
 import com.focuszone.app.logica.EntradaHistorial
 import com.focuszone.app.logica.Estadisticas
 import com.focuszone.app.logica.GastoDato
+import com.focuszone.app.logica.ReglasDormir
 import com.focuszone.app.logica.SesionDato
 import com.focuszone.app.ui.componentes.GraficaSemana
 import com.focuszone.app.ui.componentes.fechaRelativa
 import com.focuszone.app.ui.componentes.formatearDuracion
 import com.focuszone.app.ui.componentes.formatearTiempo
 import com.focuszone.app.ui.theme.FocusZoneTheme
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * Fase 4: estadisticas e historial.
@@ -118,6 +122,7 @@ fun PantallaEstadisticas(onVolver: () -> Unit) {
 @Composable
 private fun ContenidoEstadisticas(e: Estadisticas) {
     val context = LocalContext.current
+    val noches by remember { ModoDormir.observarHistorial(context) }.collectAsStateWithLifecycle()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
@@ -195,6 +200,11 @@ private fun ContenidoEstadisticas(e: Estadisticas) {
             }
         }
 
+        // --- Modo dormir: ultimas noches
+        if (noches.isNotEmpty()) {
+            item { TarjetaNoches(noches.take(7)) }
+        }
+
         // --- Historial
         item {
             Text(
@@ -205,6 +215,41 @@ private fun ContenidoEstadisticas(e: Estadisticas) {
             )
         }
         items(e.historial) { entrada -> FilaHistorial(entrada) }
+    }
+}
+
+/** Una linea por noche: intentos, si quedo cargando boca abajo y los minutos ganados. */
+@Composable
+private fun TarjetaNoches(noches: List<ReglasDormir.Resumen>) {
+    val colores = MaterialTheme.colorScheme
+    val formato = remember { DateTimeFormatter.ofPattern("EEE d/M", Locale.getDefault()) }
+    Tarjeta {
+        Text(
+            text = stringResource(R.string.est_noches_titulo),
+            style = MaterialTheme.typography.bodyLarge,
+            color = colores.onSurface
+        )
+        Text(
+            text = stringResource(R.string.est_noches_detalle),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colores.onSurface.copy(alpha = 0.6f)
+        )
+        Spacer(Modifier.height(8.dp))
+        noches.forEach { n ->
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
+                Text(
+                    text = n.dia.format(formato) + (if (n.intentos == 0 && n.vigilada) "  ✓" else ""),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colores.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = stringResource(R.string.est_noche_fila, n.intentos, if (n.cargando) "🔌 " else "", n.minutosGanados),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (n.minutosGanados > 0) colores.primary else colores.onSurface.copy(alpha = 0.7f)
+                )
+            }
+        }
     }
 }
 

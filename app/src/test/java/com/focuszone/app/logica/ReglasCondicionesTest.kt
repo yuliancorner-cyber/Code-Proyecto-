@@ -1,0 +1,126 @@
+package com.focuszone.app.logica
+
+import com.focuszone.app.logica.ReglasCondiciones.Condicion
+import com.focuszone.app.logica.ReglasCondiciones.EstadoLugar
+import com.focuszone.app.logica.ReglasCondiciones.Horario
+import com.focuszone.app.logica.ReglasCondiciones.Lugar
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.DayOfWeek
+import java.time.DayOfWeek.FRIDAY
+import java.time.DayOfWeek.MONDAY
+import java.time.DayOfWeek.SATURDAY
+import java.time.DayOfWeek.SUNDAY
+import java.time.LocalDateTime
+
+class ReglasCondicionesTest {
+
+    private val semana = setOf(MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, FRIDAY)
+
+    // 2026-12-07 es lunes.
+    private fun lunes(h: Int, m: Int = 0) = LocalDateTime.of(2026, 12, 7, h, m)
+    private fun sabado(h: Int, m: Int = 0) = LocalDateTime.of(2026, 12, 12, h, m)
+    private fun domingo(h: Int, m: Int = 0) = LocalDateTime.of(2026, 12, 13, h, m)
+
+    private val manana = Horario(semana, 8 * 60, 12 * 60)
+    private val biblioteca = Lugar(4.6, -74.08, 200)
+
+    private fun vigente(vararg c: Condicion, estado: EstadoLugar = EstadoLugar.DESCONOCIDO, ahora: LocalDateTime) =
+        ReglasCondiciones.bloqueoVigente(c.toList(), ahora) { estado }
+
+    @Test
+    fun sinReglasBloqueaSiempre() {
+        assertTrue(ReglasCondiciones.bloqueoVigente(emptyList(), lunes(3)) { EstadoLugar.FUERA })
+    }
+
+    @Test
+    fun reglasApagadasEsComoNoTenerlas() {
+        val c = Condicion(1, "Mañana", activa = false, horario = manana)
+        assertTrue(vigente(c, ahora = sabado(20)))
+    }
+
+    @Test
+    fun horarioSimple() {
+        val c = Condicion(1, "Mañana", horario = manana)
+        assertTrue(vigente(c, ahora = lunes(8)))
+        assertTrue(vigente(c, ahora = lunes(11, 59)))
+        assertFalse(vigente(c, ahora = lunes(12)))
+        assertFalse(vigente(c, ahora = lunes(7, 59)))
+        assertFalse(vigente(c, ahora = sabado(9)))
+    }
+
+    @Test
+    fun horarioQueCruzaLaMedianoche() {
+        // Viernes 22:00 a 06:00: la madrugada del sabado cuenta, la del lunes no (domingo no marcado).
+        val noche = Horario(setOf(FRIDAY), 22 * 60, 6 * 60)
+        assertTrue(ReglasCondiciones.enHorario(noche, LocalDateTime.of(2026, 12, 11, 23, 0)))
+        assertTrue(ReglasCondiciones.enHorario(noche, sabado(5, 59)))
+        assertFalse(ReglasCondiciones.enHorario(noche, sabado(6)))
+        assertFalse(ReglasCondiciones.enHorario(noche, lunes(1)))
+    }
+
+    @Test
+    fun mismaHoraEsTodoElDia() {
+        val finde = Horario(setOf(SATURDAY, SUNDAY), 0, 0)
+        assertTrue(ReglasCondiciones.enHorario(finde, domingo(23, 59)))
+        assertFalse(ReglasCondiciones.enHorario(finde, lunes(10)))
+    }
+
+    @Test
+    fun soloLugar() {
+        val c = Condicion(1, "Biblioteca", lugar = biblioteca)
+        assertTrue(vigente(c, estado = EstadoLugar.DENTRO, ahora = sabado(20)))
+        assertFalse(vigente(c, estado = EstadoLugar.FUERA, ahora = sabado(20)))
+    }
+
+    @Test
+    fun lugarDesconocidoCuentaComoDentro() {
+        // Apagar la ubicacion no debe servir para escaparse.
+        val c = Condicion(1, "Biblioteca", lugar = biblioteca)
+        assertTrue(vigente(c, estado = EstadoLugar.DESCONOCIDO, ahora = sabado(20)))
+    }
+
+    @Test
+    fun horarioYLugarALaVez() {
+        val c = Condicion(1, "Biblio mañana", horario = manana, lugar = biblioteca)
+        assertTrue(vigente(c, estado = EstadoLugar.DENTRO, ahora = lunes(9)))
+        assertFalse(vigente(c, estado = EstadoLugar.FUERA, ahora = lunes(9)))
+        assertFalse(vigente(c, estado = EstadoLugar.DENTRO, ahora = lunes(15)))
+    }
+
+    @Test
+    fun bastaConQueSeCumplaUna() {
+        val a = Condicion(1, "Mañana", horario = manana)
+        val b = Condicion(2, "Biblioteca", lugar = biblioteca)
+        val estados = mapOf(2L to EstadoLugar.DENTRO)
+        assertTrue(ReglasCondiciones.bloqueoVigente(listOf(a, b), sabado(20)) { estados[it] ?: EstadoLugar.FUERA })
+        assertFalse(ReglasCondiciones.bloqueoVigente(listOf(a, b), sabado(20)) { EstadoLugar.FUERA })
+    }
+
+    @Test
+    fun reglaSinNadaOSinDiasNoCuenta() {
+        assertFalse(ReglasCondiciones.valida(Condicion(1, "Vacía")))
+        assertFalse(ReglasCondiciones.valida(Condicion(1, "Sin días", horario = Horario(emptySet(), 0, 60))))
+        // Una regla invalida no "activa" el modo con reglas: se bloquea siempre.
+        assertTrue(vigente(Condicion(1, "Vacía"), ahora = sabado(3)))
+    }
+
+    @Test
+    fun codificarYDecodificar() {
+        val lista = listOf(
+            Condicion(1, "Mañana; con punto y coma", horario = manana),
+            Condicion(2, "Biblioteca", activa = false, lugar = biblioteca),
+            Condicion(3, "Ambos", horario = Horario(setOf(SUNDAY), 1290, 360), lugar = Lugar(-33.45, -70.66, 500))
+        )
+        assertEquals(lista, ReglasCondiciones.decodificar(ReglasCondiciones.codificar(lista)))
+    }
+
+    @Test
+    fun lineasDanadasSeIgnoran() {
+        val texto = "basura\n" + ReglasCondiciones.codificar(listOf(Condicion(5, "Ok", horario = manana))) + "\n1;1;x;y"
+        assertEquals(listOf(5L), ReglasCondiciones.decodificar(texto).map { it.id })
+        assertTrue(ReglasCondiciones.decodificar(null).isEmpty())
+    }
+}

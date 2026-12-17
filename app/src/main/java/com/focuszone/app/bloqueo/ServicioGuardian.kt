@@ -40,10 +40,12 @@ class ServicioGuardian : Service() {
         private const val ID_NOTIF_GUARDIAN = 3
         private const val ID_NOTIF_AVISO = 4
 
-        /** true si hay apps o secciones marcadas: hay algo que proteger. */
+        /** true si hay apps o secciones marcadas, la proteccion del telefono o el modo dormir: hay algo que proteger. */
         fun hayAlgoQueProteger(context: Context): Boolean =
             AppsBloqueadas.observar(context).value.isNotEmpty() ||
-                SeccionesBloqueadas.actuales(context).isNotEmpty()
+                SeccionesBloqueadas.actuales(context).isNotEmpty() ||
+                ProteccionTelefono.activa(context) ||
+                ModoDormir.activo(context)
 
         /**
          * Arranca el guardian si hay algo marcado. Seguro de llamar muchas veces.
@@ -91,6 +93,7 @@ class ServicioGuardian : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Obligatorio en los primeros segundos tras startForegroundService().
         entrarEnPrimerPlano()
+        UbicacionBloqueo.registrarSiHaceFalta(this)
         manejador.removeCallbacks(revision)
         manejador.postDelayed(revision, ReglasGuardian.INTERVALO_REVISION_MS)
         // STICKY: si el sistema lo mata, Android lo vuelve a arrancar en cuanto puede.
@@ -105,6 +108,12 @@ class ServicioGuardian : Service() {
     }
 
     private fun revisar() {
+        // Por si el DNS privado (filtro de sitios) cambio mientras el bloqueo estaba caido.
+        FiltroDns.restaurarSiHaceFalta(this)
+        // Las geocercas de las reglas de lugar se borran al apagar la ubicacion: re-registrarlas.
+        UbicacionBloqueo.registrarSiHaceFalta(this)
+        // Modo dormir: avisos, gris, No molestar, premio de la noche.
+        RevisorDormir.revisar(this)
         val estado = ReglasGuardian.estado(
             hayAppsMarcadas = hayAlgoQueProteger(this),
             accesibilidadActivada = PermisosBloqueo.accesibilidadActiva(this),

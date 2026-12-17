@@ -1,0 +1,138 @@
+package com.focuszone.app.logica
+
+import java.time.DayOfWeek
+import java.time.LocalDateTime
+
+/**
+ * "Cuando bloquear": reglas de horario y/o lugar para el bloqueo de apps y
+ * secciones.
+ *
+ *  - Sin reglas (o todas apagadas): el bloqueo funciona SIEMPRE, como antes.
+ *  - Con reglas: solo bloquea cuando se cumple AL MENOS UNA. Fuera de ellas,
+ *    las apps y secciones quedan libres sin gastar saldo.
+ *  - Una regla con horario Y lugar exige las dos cosas a la vez.
+ *  - Si no se sabe donde estas (ubicacion apagada, sin permiso...), cuenta
+ *    como "dentro": si no, apagar la ubicacion seria una salida facil.
+ *  - Las sesiones de estudio bloquean siempre (eso no pasa por aqui).
+ *
+ * Sin nada de Android: probado en ReglasCondicionesTest.
+ */
+object ReglasCondiciones {
+
+    /** Radio del lugar, en metros. Menos de 100 m el GPS no es fiable. */
+    const val RADIO_MINIMO = 100
+    const val RADIO_MAXIMO = 500
+    const val RADIO_POR_DEFECTO = 200
+
+    /** Lo que FocusZone sabe de si estas dentro de un lugar. */
+    enum class EstadoLugar { DENTRO, FUERA, DESCONOCIDO }
+
+    /**
+     * Franja horaria. Las horas van en minutos desde las 00:00 (8:30 = 510).
+     * Si [inicioMinutos] > [finMinutos] la franja cruza la medianoche
+     * (22:00-06:00): cuenta para el dia en que EMPIEZA. Si son iguales, es el
+     * dia entero.
+     */
+    data class Horario(
+        val dias: Set<DayOfWeek>,
+        val inicioMinutos: Int,
+        val finMinutos: Int
+    )
+
+    /** Un circulo en el mapa: centro (latitud, longitud) y radio en metros. */
+    data class Lugar(val latitud: Double, val longitud: Double, val radioMetros: Int)
+
+    data class Condicion(
+        val id: Long,
+        val nombre: String,
+        val activa: Boolean = true,
+        val horario: Horario? = null,
+        val lugar: Lugar? = null
+    )
+
+    /** Una regla sirve si tiene algo que comprobar (y, si tiene horario, algun dia). */
+    fun valida(c: Condicion): Boolean =
+        (c.horario != null || c.lugar != null) && (c.horario == null || c.horario.dias.isNotEmpty())
+
+    fun enHorario(h: Horario, ahora: LocalDateTime): Boolean {
+        val minuto = ahora.hour * 60 + ahora.minute
+        val hoy = ahora.dayOfWeek
+        val ayer = hoy.minus(1)
+        return when {
+            h.inicioMinutos == h.finMinutos -> hoy in h.dias
+            h.inicioMinutos < h.finMinutos -> hoy in h.dias && minuto >= h.inicioMinutos && minuto < h.finMinutos
+            // Cruza la medianoche: la parte de la noche es de hoy, la de la madrugada, de ayer.
+            else -> (hoy in h.dias && minuto >= h.inicioMinutos) || (ayer in h.dias && minuto < h.finMinutos)
+        }
+    }
+
+    /** true si la regla se cumple ahora. [estadoLugar] solo importa si la regla tiene lugar. */
+    fun cumple(c: Condicion, ahora: LocalDateTime, estadoLugar: EstadoLugar): Boolean {
+        if (!c.activa || !valida(c)) return false
+        val horarioOk = c.horario?.let { enHorario(it, ahora) } ?: true
+        val lugarOk = c.lugar == null || estadoLugar != EstadoLugar.FUERA
+        return horarioOk && lugarOk
+    }
+
+    /** Las reglas que cuentan (encendidas y completas). */
+    fun vigentes(condiciones: List<Condicion>): List<Condicion> = condiciones.filter { it.activa && valida(it) }
+
+    /**
+     * true si el bloqueo de apps y secciones debe funcionar ahora.
+     * [estado] dice, para cada regla con lugar (por su id), si estas dentro.
+     */
+    fun bloqueoVigente(
+        condiciones: List<Condicion>,
+        ahora: LocalDateTime,
+        estado: (Long) -> EstadoLugar
+    ): Boolean {
+        val activas = vigentes(condiciones)
+        if (activas.isEmpty()) return true
+        return activas.any { cumple(it, ahora, estado(it.id)) }
+    }
+
+    // --- Guardar como texto ----------------------------------------------
+    // Una regla por linea: id;activa;dias;inicio;fin;lat;lon;radio;nombre
+    // ("-" si no tiene horario o lugar). El nombre va al final para que
+    // pueda contener cualquier cosa salvo saltos de linea.
+
+    fun codificar(condiciones: List<Condicion>): String = condiciones.joinToString("\n") { c ->
+        val h = c.horario
+        val l = c.lugar
+        listOf(
+            c.id.toString(),
+            if (c.activa) "1" else "0",
+            h?.dias?.sorted()?.joinToString("") { it.value.toString() }?.ifEmpty { "0" } ?: "-",
+            h?.inicioMinutos?.toString() ?: "-",
+            h?.finMinutos?.toString() ?: "-",
+            l?.latitud?.toString() ?: "-",
+            l?.longitud?.toString() ?: "-",
+            l?.radioMetros?.toString() ?: "-",
+            c.nombre.replace('\n', ' ').replace('\r', ' ')
+        ).joinToString(";")
+    }
+
+    /** Lo contrario de [codificar]. Las lineas danadas se ignoran. */
+    fun decodificar(texto: String?): List<Condicion> {
+        if (texto.isNullOrBlank()) return emptyList()
+        return texto.lines().mapNotNull { linea ->
+            val p = linea.split(";", limit = 9)
+            if (p.size < 9) return@mapNotNull null
+            try {
+                val horario = if (p[2] == "-") null else Horario(
+                    dias = p[2].mapNotNull { it.digitToIntOrNull()?.takeIf { d -> d in 1..7 }?.let(DayOfWeek::of) }.toSet(),
+                    inicioMinutos = p[3].toInt().coerceIn(0, 24 * 60 - 1),
+                    finMinutos = p[4].toInt().coerceIn(0, 24 * 60 - 1)
+                )
+                val lugar = if (p[5] == "-") null else Lugar(
+                    latitud = p[5].toDouble(),
+                    longitud = p[6].toDouble(),
+                    radioMetros = p[7].toInt().coerceIn(RADIO_MINIMO, RADIO_MAXIMO)
+                )
+                Condicion(p[0].toLong(), p[8], p[1] == "1", horario, lugar)
+            } catch (e: NumberFormatException) {
+                null
+            }
+        }
+    }
+}

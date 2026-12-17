@@ -28,8 +28,8 @@ android {
 
         // versionCode: numero interno que DEBE subir en cada APK que instales
         // encima de otro. versionName: el que ves en Ajustes > Apps.
-        versionCode = 13
-        versionName = "1.2.0"
+        versionCode = 20
+        versionName = "1.5.2"
 
         // Nombre visible de la app (en el menu y en Accesibilidad). La version
         // de desarrollo lo cambia, ver buildTypes > debug.
@@ -109,6 +109,9 @@ dependencies {
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
+
+    // Ubicacion (geocercas) para las reglas de "lugar".
+    implementation(libs.play.services.location)
 
     // Herramientas de vista previa: solo en la version de desarrollo.
     debugImplementation(libs.androidx.ui.tooling)

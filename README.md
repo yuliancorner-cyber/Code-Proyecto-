@@ -24,7 +24,7 @@ pierdes la recompensa. Al completar la sesión ganas créditos de "tiempo de pan
 
 ---
 
-## Estado actual: versión 1.2 (secciones + Instagram solo chats)
+## Estado actual: versión 1.5.2 (modo dormir)
 
 Se puede usar a diario: eliges una meta, dejas el celular boca abajo, corre el
 cronómetro, y si lo levantas antes de tiempo te avisa y pierdes la recompensa.
@@ -36,6 +36,14 @@ Desde la v1.1 también se pueden bloquear **secciones** sin bloquear la app
 entera: la pestaña **Novedades de WhatsApp** (estados y canales) y las
 **Historias** y **Reels de Instagram**. Desde la v1.2, además, **Instagram: solo
 chats**. Ver *"Bloqueo de secciones"* más abajo.
+
+Desde la v1.4 el bloqueo de apps y secciones puede depender de un **horario**
+y/o un **lugar** (p. ej. "lunes a viernes de 8 a 12 en la biblioteca"). Ver
+*"Cuándo bloquear"* más abajo.
+
+Desde la v1.5 hay **modo dormir**: de la hora de dormir a la de despertar el
+teléfono queda bloqueado (salvo alarmas, llamadas y las apps que permitas). Ver
+*"Modo dormir"* más abajo.
 
 ### Hoja de ruta
 
@@ -256,15 +264,17 @@ Cómo probarlo:
 4. Desbloquea 5 min con saldo: todo queda libre ese rato.
 
 **Instagram: solo chats (v1.2).** Con esta casilla solo puedes usar los mensajes
-directos. Al abrir Instagram, o al tocar Inicio, Reels, una historia o un perfil,
-FocusZone te lleva a tu bandeja de mensajes con el aviso *"Instagram: solo chats"*.
-Un reel que te manden por chat tampoco se abre. Funciona también durante una
-sesión. Para usar Instagram completo, toca **Desbloquear** junto a tu saldo en el
-inicio de FocusZone y elige los minutos.
+directos. Desde la v1.2.1, en cuanto sales de los chats (inicio, Reels, una
+historia, un perfil, un reel que te mandaron) una **cortina** de FocusZone tapa
+Instagram al instante y, detrás, FocusZone toca él mismo el botón de mensajes
+para devolverte a los chats (si no puede, prueba el enlace a la bandeja y luego
+"atrás"). Mientras estás en Instagram revisa la pantalla unas 3 veces por
+segundo. La cortina tiene tres botones: *Ir a mis chats*, *Desbloquear con saldo*
+y *Salir de Instagram*. Funciona también durante una sesión. Para usar Instagram
+completo hace falta saldo, que solo se gana estudiando.
 
-Si Instagram cambia y FocusZone ya no reconoce los chats (o no logra abrirlos), en
-vez de dar vueltas sin parar te saca de la app como las demás secciones: revisa el
-diagnóstico y avísame.
+Si Instagram cambia y FocusZone ya no reconoce los chats, la cortina tapará
+también los chats: revisa el diagnóstico y avísame.
 
 Cómo probarlo: marca *Instagram: solo chats*, abre Instagram → debe abrir directo
 en los mensajes. Entra a un chat y escribe: no pasa nada. Toca Inicio o Reels →
@@ -277,6 +287,141 @@ secciones › Ver diagnóstico** y haz una captura: muestra lo que FocusZone vio
 las pistas en `logica/ReglasSubventanas.kt`. Truco: desbloquea unos minutos con
 saldo antes de mirar, así puedes navegar sin que te saque.
 
+### Modo dormir (v1.5)
+
+En ⚙ › **Modo dormir** (con PIN). Eliges la hora de dormir y de despertar para
+las noches de domingo a jueves y para las de viernes y sábado. Cada noche tiene
+tres fases:
+
+| Fase | Cuándo | Qué pasa |
+|---|---|---|
+| Transición | 30 min antes de dormir | Avisos a los 30, 10 y 1 min · pantalla en **gris** · redes, juegos y tus apps bloqueadas (sin saldo) |
+| Noche | De dormir a despertar | **Cualquier app no permitida te lleva al inicio y bloquea la pantalla.** No molestar (modo prioridad) · gris |
+| Mañana | 1 h después de despertar | Redes, juegos y tus apps siguen bloqueadas; el gris se quita |
+
+- **Siempre permitidos de noche:** inicio, reloj/alarmas, teléfono, contactos,
+  llamadas y emergencias. Puedes añadir apps (p. ej. ruido blanco) en **Apps
+  permitidas de noche**.
+- **Sin salida:** ni PIN ni saldo. ⚙ queda cerrada en las tres fases, la
+  protección de Ajustes se fuerza aunque esté en pausa, y el modo dormir **no se
+  puede cambiar ni apagar** de noche ni en las 2 h antes de la transición
+  (encenderlo, sí).
+- **Premio** (se suma al saldo del día siguiente, aparece en una notificación al
+  despertar y en Estadísticas › Últimas noches):
+  - Dejarlo **cargando y boca abajo** en los primeros 15 min de la noche: +10 min.
+  - **Noche limpia:** +10 min, menos 5 por cada intento de usarlo. Si el bloqueo
+    estuvo detenido esa noche, no hay premio de noche limpia.
+- El **gris** usa el mismo permiso que la restauración del DNS
+  (`WRITE_SECURE_SETTINGS`, ver más abajo). Sin él, todo lo demás funciona.
+- **No molestar** usa el modo *prioridad*: suenan las alarmas y las llamadas que
+  tengas permitidas en Ajustes › No molestar (p. ej. favoritos y llamadas
+  repetidas). Revísalo para que tu familia pueda llamarte.
+
+**Límites honestos:** si Xiaomi detiene la accesibilidad, el bloqueo nocturno
+no funciona (y esa noche no cuenta como limpia). El *modo seguro* de Android
+también lo salta. Responder desde una notificación desplegada sigue siendo
+posible.
+
+### Cuándo bloquear: horario y lugar (v1.4)
+
+En ⚙ › **Cuándo bloquear** (con PIN) se crean **reglas**. Cada regla tiene un
+horario (días + desde/hasta), un lugar (tu ubicación + un radio de 100 a 500 m)
+o los dos.
+
+- **Sin reglas** (o todas apagadas): todo como antes, el bloqueo funciona siempre.
+- **Con reglas:** las apps y secciones marcadas se bloquean solo cuando se
+  cumple **alguna** regla. Fuera de ellas quedan libres, sin gastar saldo. En la
+  pantalla de inicio verás *"Fuera de horario/lugar: apps y secciones libres"*.
+- Una regla con horario **y** lugar exige las dos cosas a la vez.
+- Un horario como 22:00–06:00 cruza la medianoche; misma hora de inicio y fin =
+  todo el día.
+- Las **sesiones de estudio bloquean siempre**, y la **protección del teléfono**
+  (Ajustes, desinstalar, DNS) no depende de las reglas.
+
+**Lugar.** Ve al sitio y en la regla toca **Usar mi ubicación actual**.
+FocusZone usa *geocercas* de Google (un círculo virtual: Android avisa al entrar
+o salir, gastando muy poca batería). Necesita la ubicación **"Permitir todo el
+tiempo"**; la tarjeta te lleva a darla. Junto a cada lugar se ve *estás dentro /
+estás fuera / sin datos*. **Sin datos cuenta como dentro** (bloquea): si no,
+apagar la ubicación sería una salida. Tras reiniciar el celular o encender la
+ubicación, el estado puede tardar unos minutos en aparecer.
+
+Al empezar un horario o llegar al lugar, si ya estás dentro de una app
+bloqueada, FocusZone te saca en menos de 30 segundos.
+
+### Protección del teléfono (v1.3)
+
+En ⚙ › **Protección del teléfono** (la pantalla pide tu PIN, y esa es la salida):
+
+- **Bloquear Ajustes.** Solo se puede entrar a Wi-Fi, Bluetooth, datos/SIM,
+  sonido, pantalla y batería (y a las pantallas de dentro de ellas). Se revisa
+  al instante cada pantalla que se abre. Cualquier pantalla que muestre
+  "DNS privado" o "VPN" se cierra aunque su título no se reconozca. Todo lo
+  demás te manda al inicio: Más opciones de conectividad, VPN, DNS privado, accesibilidad, aplicaciones
+  (borrar datos, forzar detención), fecha y hora, opciones de desarrollador,
+  restablecer... También se bloquean la pantalla de Seguridad de Xiaomi (salvo
+  batería), la gestión de permisos, el diálogo para activar cualquier VPN nueva
+  y los ajustes de Chrome (donde se podría poner otro DNS). Los diálogos de
+  "¿Permitir cámara?" de las apps siguen funcionando. Botón **Pausar 15 min**
+  para cuando necesites algo. Cuando FocusZone misma te lleva a Ajustes (activar
+  accesibilidad, etc.) se abre un pase de 3 minutos.
+- **Evitar que se desinstale.** Activa a FocusZone como *administrador del
+  dispositivo* (sin ningún poder: no bloquea ni borra nada). Mientras lo sea,
+  Android no deja desinstalarla, ni con `adb`. Si aparece el diálogo de
+  desinstalar FocusZone, te saca y abre FocusZone. Para desinstalar: ⚙ ›
+  **Permitir desinstalar**. Las actualizaciones con `adb install -r` siguen
+  funcionando.
+- **Filtro de sitios +18 y juegos (DNS privado).** FocusZone no filtra: usa el
+  DNS privado de Android y comprueba que siga puesto. Configuración (una vez):
+  1. En el PC entra a **nextdns.io** y crea una cuenta gratis.
+  2. **Control parental** › Categorías: activa **Pornografía**, **Juegos en
+     línea** y, si quieres, **Apuestas**. Activa **SafeSearch** y el **modo
+     restringido de YouTube**. En *Sitios, apps y juegos* puedes añadir juegos
+     concretos (Roblox, Fortnite...).
+  3. En **Configuración** › *Bloquear omisión* (Block bypass methods): actívalo.
+  4. En **Configuración** copia tu dirección **DNS-over-TLS** (algo como
+     `abc123.dns.nextdns.io`).
+  5. En FocusZone › ⚙ › **Abrir Ajustes (3 min)** › *Más opciones de
+     conectividad* (en otras versiones *Conexión y uso compartido*) ›
+     **DNS privado** › *Nombre de host del proveedor* › pega la dirección.
+  6. Vuelve a ⚙: debe decir **✓ Activo: abc123.dns.nextdns.io**. Toca **Fijar
+     … como filtro** (al activar "Bloquear Ajustes" se fija solo si no había
+     ninguno).
+  7. **Restauración automática (v1.3.1, muy recomendada):** si alguien logra
+     cambiar el DNS, FocusZone lo vuelve a poner al instante. Necesita un permiso
+     que se da una sola vez desde el PC. En Xiaomi, antes activa en *Opciones de
+     desarrollador* › **Depuración USB (ajustes de seguridad)** (pide la cuenta
+     Xiaomi; con "Bloquear Ajustes" activo, pausa primero). Luego, con el
+     teléfono conectado, en la Terminal de Android Studio:
+     ```
+     & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" shell pm grant com.focuszone.app android.permission.WRITE_SECURE_SETTINGS
+     ```
+     En ⚙ debe decir **✓ Restauración automática**.
+  El plan gratis cubre 300.000 consultas al mes (de sobra para un teléfono);
+  si se pasa, NextDNS sigue funcionando pero deja de filtrar hasta el mes
+  siguiente.
+
+Además, los **juegos instalados** salen como *Sugerida* en la lista de apps
+distractoras.
+
+**Videos en ventana flotante** (v1.5.2): si una app bloqueada (p. ej. YouTube)
+deja su video en una ventanita "imagen en imagen" al sacarte, FocusZone la
+cierra sola. Necesita reactivar el servicio de accesibilidad una vez tras
+actualizar si no lo hace.
+
+**Apps con clave de Xiaomi** (Seguridad › Bloqueo de aplicaciones): la
+pantalla que pide la clave se permite siempre (v1.5.1); el resto de la app
+Seguridad sigue bloqueado. Si aun así te saca, ⚙ › **Ver diagnóstico** muestra
+el nombre de esa pantalla para reconocerla.
+
+**Límites honestos:** si Xiaomi detiene la accesibilidad, Ajustes queda libre
+hasta que la reactives (el aviso del guardián te lo dice). El *modo seguro* de
+Android también apaga la accesibilidad. Un navegador con su propio DNS (p. ej.
+Firefox con DNS sobre HTTPS) podría saltarse el filtro: lo más simple es marcar
+los demás navegadores como apps distractoras. Si una pantalla permitida se
+bloquea o al revés, ⚙ › **Ver diagnóstico** muestra qué vio FocusZone
+(*"Ajustes · clase · títulos · ventana · PERMITIR/BLOQUEAR"*).
+
 ### Ajustes del Xiaomi (si no los hiciste en la Fase 1)
 
 **Ajustes › Aplicaciones › Administrar aplicaciones › FocusZone:**
@@ -285,9 +430,9 @@ Sin esto, HyperOS puede cortar la sesión o apagar el servicio de bloqueo.
 
 ### Pruebas automáticas
 
-La lógica de sesión, saldo, estadísticas y secciones tiene 67 pruebas que corren en el PC sin celular. En Android
+La lógica de sesión, saldo, estadísticas y secciones tiene 121 pruebas que corren en el PC sin celular. En Android
 Studio: panel izquierdo › `app/java/com.focuszone.app (test)/logica` › clic
-derecho sobre la carpeta › **Run 'Tests in logica'**. Deben salir 67 en verde.
+derecho sobre la carpeta › **Run 'Tests in logica'**. Deben salir 121 en verde.
 
 ### Si la detección es demasiado sensible (o poco)
 
@@ -315,6 +460,11 @@ app/src/main/java/com/focuszone/app/
     ReglasClave.kt             PIN: validar, hash PBKDF2 y esperas tras fallos
     ReglasGuardian.kt          Cuándo considerar caído el bloqueo y cuándo avisar
     ReglasSubventanas.kt       Reconoce Novedades (WhatsApp), Historias, Reels y chats (Instagram)
+    MotorSoloChats.kt          "Solo chats": cuándo tapar Instagram y cómo volver a los chats
+    ReglasAjustes.kt           Qué pantallas de Ajustes se permiten con la protección
+    ReglasDns.kt               Cuándo devolver el DNS privado al filtro fijado
+    ReglasCondiciones.kt       Reglas de horario/lugar: ¿toca bloquear ahora?
+    ReglasDormir.kt            Modo dormir: fases de la noche, avisos y premio
     EstadoSesion.kt            Los 6 estados posibles de una sesión
     DetectorPosicion.kt        Acelerómetro → "boca abajo y quieto"
     MotorSesion.kt             Máquina de estados: arranque, alerta, cancelación, meta
@@ -332,6 +482,14 @@ app/src/main/java/com/focuszone/app/
     AppsBloqueadas.kt          Tu lista de apps distractoras (guardada en el celular)
     SeccionesBloqueadas.kt     Secciones marcadas (Novedades, Historias, Reels)
     Diagnostico.kt             Lo último que el servicio vio en WhatsApp/Instagram
+    CortinaSoloChats.kt        Pantalla que tapa Instagram fuera de los chats
+    ProteccionTelefono.kt      Protección de Ajustes: activa, pausa, pase de 3 min
+    AdministradorDispositivo.kt Administrador del dispositivo (no se puede desinstalar)
+    FiltroDns.kt               DNS privado (filtro de sitios): estado, filtro fijado y restauración
+    CondicionesBloqueo.kt      Guarda las reglas de horario/lugar y si estás dentro de cada lugar
+    UbicacionBloqueo.kt        Geocercas de Google (entrar/salir de un lugar) + su receptor
+    ModoDormir.kt              Configuración y estado del modo dormir (apps permitidas, intentos, historial)
+    RevisorDormir.kt           Cada minuto: avisos, gris, No molestar, carga boca abajo y premio
     AppsInstaladas.kt          Lee las apps del menú; sugeridas y nunca-bloqueables
     ModoSilencio.kt            Activa/restaura No molestar sin pisar tu configuración
     PermisosBloqueo.kt         Comprueba y abre los ajustes de los permisos especiales
@@ -348,7 +506,10 @@ app/src/main/java/com/focuszone/app/
     PantallaSesion.kt          Candado, anillo y cronómetro
     PantallaAlerta.kt          "No se permite el celular" + cuenta atrás
     PantallaResultado.kt       Completada / cancelada
-    PantallaBloqueo.kt         Permisos + secciones + apps distractoras + clave + diagnóstico
+    PantallaBloqueo.kt         Permisos + protección + secciones + apps + clave + diagnóstico
+    SeccionProteccion.kt       Tarjeta "Protección del teléfono" (Ajustes, desinstalar, DNS)
+    SeccionCondiciones.kt      Tarjeta "Cuándo bloquear" (reglas de horario y lugar)
+    SeccionDormir.kt           Tarjeta "Modo dormir" (horarios y apps permitidas de noche)
     PantallaClave.kt           PIN con teclado propio: crear, pedir y cambiar la clave
     PantallaDesbloqueo.kt      "X está bloqueada · ¿Desbloquear 5/10/15 min?"
     PantallaEstadisticas.kt    Racha, éxito, gráfica de la semana, saldo e historial
@@ -391,6 +552,11 @@ Declarar un permiso **no** lo concede.
 | `WAKE_LOCK` | Que el sistema no duerma los sensores | Automático al instalar |
 | `VIBRATE` | Avisar si levantas el celular antes de tiempo | Automático al instalar |
 | `ACCESS_NOTIFICATION_POLICY` | Activar/quitar No molestar durante la sesión | **A mano**: Ajustes › Acceso a No molestar (botón en ⚙) |
+| `ACCESS_NETWORK_STATE` | Comprobar que el DNS privado (filtro de sitios) sigue puesto | Automático |
+| `ACCESS_FINE_LOCATION` (+`COARSE`) | Saber si estás en el lugar de una regla (solo si creas reglas con lugar) | Diálogo dentro de la app |
+| `ACCESS_BACKGROUND_LOCATION` | Que las geocercas funcionen con FocusZone cerrada | **A mano**: "Permitir todo el tiempo" (botón en ⚙ › Cuándo bloquear) |
+| `WRITE_SECURE_SETTINGS` | Devolver el DNS privado al filtro si alguien lo cambia | **Una vez desde el PC** con `adb shell pm grant` (ver Protección del teléfono) |
+| Administrador del dispositivo | Que no se pueda desinstalar FocusZone (sin ninguna política) | **A mano**: ⚙ › Evitar que se desinstale › Activar |
 | Servicio de accesibilidad | Detectar cuándo abres una app distractora | **A mano**: Ajustes › Accesibilidad (botón en ⚙) |
 
 Los sensores de movimiento (acelerómetro y giroscopio) **no necesitan permiso**: cualquier

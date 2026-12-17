@@ -4,11 +4,15 @@ import android.accessibilityservice.AccessibilityService
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.database.ContentObserver
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
+import android.app.KeyguardManager
 import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
@@ -16,6 +20,9 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 import com.focuszone.app.MainActivity
 import com.focuszone.app.R
+import com.focuszone.app.logica.MotorSoloChats
+import com.focuszone.app.logica.ReglasDormir
+import com.focuszone.app.logica.ReglasAjustes
 import com.focuszone.app.logica.ReglasSubventanas
 import com.focuszone.app.logica.Subventana
 import com.focuszone.app.logica.VistaApp
@@ -39,11 +46,17 @@ import kotlinx.coroutines.flow.asStateFlow
  *    pestaña esta seleccionada) para saber si estas en Reels, Historias o
  *    Novedades. Nunca el texto de los mensajes ni lo que escribes.
  *
+ * Modo dormir (ver ReglasDormir), antes que todo lo demas:
+ *  - De noche: cualquier app no permitida -> al inicio y pantalla bloqueada.
+ *  - En la transicion y por la mañana: redes, juegos y tus apps, cerradas sin saldo.
+ *
  * Reglas, cuando abres una app de tu lista o una seccion marcada:
  *  1. Hay una sesion de estudio en marcha -> bloqueada siempre (vuelves a la sesion).
- *  2. Tienes una ventana de desbloqueo abierta -> se permite, y se programa
+ *  2. Tienes reglas de horario/lugar y ahora no se cumple ninguna -> libre
+ *     (se vuelve a mirar cada rato, por si empieza el horario o llegas al lugar).
+ *  3. Tienes una ventana de desbloqueo abierta -> se permite, y se programa
  *     una revision para cuando la ventana se acabe.
- *  3. Si no -> bloqueada; FocusZone te ofrece gastar saldo para desbloquear.
+ *  4. Si no -> bloqueada; FocusZone te ofrece gastar saldo para desbloquear.
  */
 class ServicioBloqueo : AccessibilityService() {
 
@@ -70,10 +83,57 @@ class ServicioBloqueo : AccessibilityService() {
          * WhatsApp e Instagram cambian la pantalla muchas veces por segundo (un
          * reel en marcha, por ejemplo): miramos como mucho una vez cada este rato.
          */
-        private const val RETRASO_ESCANEO_MS = 400L
+        private const val RETRASO_ESCANEO_MS = 200L
+
+        /**
+         * Con "solo chats", mientras estas en Instagram se mira la pantalla
+         * cada este rato aunque Instagram no avise de cambios (pasando reels,
+         * por ejemplo, a veces no avisa).
+         */
+        private const val INTERVALO_SOLO_CHATS_MS = 300L
 
         /** Tras sacarte de una seccion, no volver a mirar en este rato (la app aun se esta cerrando). */
         private const val PAUSA_TRAS_BLOQUEO_MS = 2_500L
+
+        /**
+         * Tras sacarte de Ajustes, esperar este rato antes de volver a mirar
+         * (Android aun esta cerrandolo). Corto, para que no de tiempo a tocar nada.
+         */
+        private const val PAUSA_TRAS_BLOQUEO_AJUSTES_MS = 500L
+
+        /** Cuantos textos de arriba de la pantalla se usan para reconocer su titulo. */
+        private const val TEXTOS_TITULO = 2
+
+        /**
+         * En Ajustes hay que reaccionar casi al instante (no da tiempo a tocar
+         * nada): se mira la pantalla en cuanto aparece y tras cada cambio.
+         */
+        private const val RETRASO_ESCANEO_AJUSTES_MS = 50L
+
+        /** Pantalla de Ajustes aun sin cargar: reintentos antes de bloquearla por si acaso. */
+        private const val ESPERA_AJUSTES_MS = 100L
+        private const val MAX_ESPERAS_AJUSTES = 10
+
+        /**
+         * Fuera de horario/lugar, mientras sigas en una app bloqueada, se
+         * vuelve a mirar cada este rato (por si empieza el horario o llegas).
+         */
+        private const val REVISION_CONDICIONES_MS = 30_000L
+
+        /**
+         * Con el modo dormir encendido, cada este rato se mira la app en
+         * pantalla aunque no cambie (por si empieza la noche con ella abierta).
+         */
+        private const val REVISION_DORMIR_MS = 30_000L
+
+        /**
+         * Tras sacarte de una app, mirar en estos momentos si quedo su video en
+         * una ventana flotante ("imagen en imagen"): la animacion tarda un poco.
+         */
+        private val ESPERAS_VENTANA_FLOTANTE_MS = listOf(700L, 2_000L)
+
+        /** Entre "ir al inicio" y bloquear la pantalla: asi al desbloquear apareces en el inicio. */
+        private const val RETRASO_BLOQUEO_PANTALLA_MS = 300L
 
         /** Tope de elementos a revisar por pantalla, para no gastar bateria. */
         private const val MAX_NODOS = 1_500
@@ -86,15 +146,6 @@ class ServicioBloqueo : AccessibilityService() {
             "instagram://direct-inbox",
             "https://www.instagram.com/direct/inbox/"
         )
-
-        /**
-         * Si en este rato hubo que llevarte a los chats mas de [MAX_ENVIOS_A_CHATS]
-         * veces, algo falla (Instagram cambio y ya no reconocemos los chats, o el
-         * enlace no lleva a ellos): en vez de dar vueltas, FocusZone te muestra su
-         * pantalla de desbloqueo.
-         */
-        private const val VENTANA_ENVIOS_MS = 10_000L
-        private const val MAX_ENVIOS_A_CHATS = 3
 
         private val _funcionando = MutableStateFlow(false)
 
@@ -117,18 +168,91 @@ class ServicioBloqueo : AccessibilityService() {
 
     private var escaneoPendiente = false
     private var ultimoBloqueoSeccionMs = 0L
-    private var enviosAChats = 0
-    private var primerEnvioMs = 0L
+    private val motorSoloChats = MotorSoloChats()
+
+    // --- Proteccion de Ajustes ---
+    /** Estas dentro de una seccion permitida de Ajustes (Wi-Fi, Bluetooth...). */
+    private var zonaAjustes = false
+
+    /** Titulo que Android dio a la ultima ventana (suele ser el de la pantalla). */
+    private var tituloVentana: String? = null
+    private var ultimoBloqueoAjustesMs = 0L
+    private var esperasAjustes = 0
+
+    /** Si alguien cambia el DNS privado, lo devuelve al filtro (ver FiltroDns). */
+    private var vigilanteDns: ContentObserver? = null
+
+    /** Tapa Instagram fuera de los chats (ver CortinaSoloChats). */
+    private val cortina by lazy {
+        CortinaSoloChats(
+            servicio = this,
+            onIrAChats = { sinCaerse { paqueteActual?.let { volverAChats(it, MotorSoloChats.Redireccion.BOTON_MENSAJES) } } },
+            onDesbloquear = {
+                sinCaerse {
+                    dejarInstagram()
+                    SolicitudDesbloqueo.pedir(ReglasSubventanas.PAQUETE_INSTAGRAM, Subventana.INSTAGRAM_SOLO_CHATS)
+                    salirYMostrarFocusZone()
+                }
+            },
+            onSalir = {
+                sinCaerse {
+                    dejarInstagram()
+                    performGlobalAction(GLOBAL_ACTION_HOME)
+                }
+            }
+        )
+    }
 
     /** Al acabarse la ventana de desbloqueo: si sigues en una app bloqueada, te saca. */
     private val revisarAlExpirar = Runnable {
+        // Si el video seguia en una ventana flotante, tambien se cierra.
+        sinCaerse { cerrarVentanasFlotantes() }
         val paquete = paqueteActual ?: return@Runnable
         sinCaerse { revisar(paquete) }
     }
 
+    /** Fuera de horario/lugar: vuelve a mirar por si ya toca bloquear. */
+    private val revisarCondiciones = Runnable {
+        val paquete = paqueteActual ?: return@Runnable
+        sinCaerse { revisar(paquete) }
+    }
+
+    /** Modo dormir: revision periodica de la app en pantalla. */
+    private val vigilanciaDormir = object : Runnable {
+        override fun run() {
+            sinCaerse {
+                val paquete = paqueteActual
+                if (ModoDormir.activo(this@ServicioBloqueo) &&
+                    ModoDormir.fase(this@ServicioBloqueo) != ReglasDormir.Fase.LIBRE
+                ) {
+                    paquete?.let { revisar(it) }
+                    // Por si empezo la noche con un video en ventana flotante.
+                    cerrarVentanasFlotantes()
+                }
+            }
+            manejador.postDelayed(this, REVISION_DORMIR_MS)
+        }
+    }
+
+    /** Cierra las ventanas flotantes de apps que ahora deben estar bloqueadas. */
+    private val revisarFlotantes = Runnable { sinCaerse { cerrarVentanasFlotantes() } }
+
+    private val bloquearPantalla = Runnable {
+        sinCaerse {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+        }
+    }
+
     private val escaneo = Runnable {
         escaneoPendiente = false
-        sinCaerse { escanearSecciones() }
+        sinCaerse {
+            val paquete = paqueteActual
+            if (paquete != null && ReglasAjustes.vigila(paquete) && ProteccionTelefono.vigente(this)) {
+                revisarAjustes(paquete)
+            } else {
+                escanearSecciones()
+            }
+        }
     }
 
     private val irAInicio = Runnable {
@@ -152,16 +276,33 @@ class ServicioBloqueo : AccessibilityService() {
         _funcionando.value = true
         // Si el guardian no estaba corriendo (p. ej. tras un reinicio), lo arranca.
         ServicioGuardian.iniciar(this)
+        vigilanteDns = FiltroDns.vigilarCambios(this, manejador)
+        FiltroDns.restaurarSiHaceFalta(this)
+        manejador.removeCallbacks(vigilanciaDormir)
+        manejador.postDelayed(vigilanciaDormir, REVISION_DORMIR_MS)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        // Cambio en la lista de ventanas (p. ej. aparecio una "imagen en imagen").
+        // Estos avisos a veces no traen paquete: se atienden antes.
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            manejador.removeCallbacks(revisarFlotantes)
+            manejador.postDelayed(revisarFlotantes, 300L)
+            return
+        }
         val paquete = event.packageName?.toString() ?: return
+        // Los avisos de la propia cortina no son "cambiaste de app".
+        if (paquete == packageName && cortina.visible) return
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 if (esVentanaDelSistema(paquete)) return
+                // Saliste de Instagram (inicio, otra app...): fuera cortina.
+                if (paquete != ReglasSubventanas.PAQUETE_INSTAGRAM) quitarCortina()
                 if (paquete != paqueteActual) claseActual = null
                 paqueteActual = paquete
+                if (!ReglasAjustes.esAjustes(paquete)) zonaAjustes = false
+                tituloVentana = event.text.joinToString(" ").takeIf { it.isNotBlank() }
                 // Los menus y dialogos tambien llegan aqui con clases como
                 // "android.widget.FrameLayout": esos no son una pantalla nueva.
                 val clase = event.className?.toString()
@@ -170,7 +311,13 @@ class ServicioBloqueo : AccessibilityService() {
             }
             // Algo cambio dentro de la pantalla (otra pestaña, se abrio un reel...).
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
-                if (paquete == paqueteActual && ReglasSubventanas.vigila(paquete)) programarEscaneo()
+                if (paquete != paqueteActual) return
+                val ajustes = ReglasAjustes.esAjustes(paquete) && ProteccionTelefono.vigente(this)
+                if (ajustes) {
+                    programarEscaneo(RETRASO_ESCANEO_AJUSTES_MS)
+                } else if (ReglasSubventanas.vigila(paquete)) {
+                    programarEscaneo()
+                }
             }
         }
     }
@@ -188,6 +335,28 @@ class ServicioBloqueo : AccessibilityService() {
     }
 
     private fun revisar(paquete: String) {
+        // Modo dormir: manda sobre todo lo demas.
+        val (fase, noche) = ModoDormir.estado(this)
+        if (fase == ReglasDormir.Fase.NOCHE && noche != null) {
+            if (!ModoDormir.permitidaDeNoche(this, paquete)) bloquearNoche(noche)
+            return
+        }
+        if (ReglasDormir.redesBloqueadas(fase) && ModoDormir.esRedOJuego(this, paquete)) {
+            aplicarReglas(paquete, seccion = null)
+            return
+        }
+        // Proteccion del telefono: Ajustes, desinstalar, VPN... (antes que nada,
+        // porque Ajustes nunca se bloquea como "app distractora").
+        if (ReglasAjustes.vigila(paquete) && ProteccionTelefono.vigente(this)) {
+            // Al instante: adelanta cualquier revision que estuviera esperando.
+            manejador.removeCallbacks(escaneo)
+            escaneoPendiente = false
+            esperasAjustes = 0
+            programarEscaneo(0L)
+        } else if (ReglasAjustes.vigila(paquete) && ProteccionTelefono.activa(this)) {
+            // En pausa: al salir de Ajustes se comprueba el filtro (por si acabo la pausa).
+            FiltroDns.restaurarSiHaceFalta(this)
+        }
         if (AppsInstaladas.protegida(paquete)) return
         if (AppsBloqueadas.contiene(this, paquete)) {
             aplicarReglas(paquete, seccion = null)
@@ -201,9 +370,99 @@ class ServicioBloqueo : AccessibilityService() {
     private fun aplicarReglas(paquete: String, seccion: Subventana?) {
         when {
             SesionActual.bloqueoActivo -> bloquearPorSesion(paquete, seccion)
+            ReglasDormir.redesBloqueadas(ModoDormir.fase(this)) -> bloquearPorDormir(paquete, seccion)
+            !CondicionesBloqueo.bloqueoVigente(this) -> esperarCondiciones()
             Desbloqueo.activo(this) -> programarRevision()
             else -> bloquearPorSaldo(paquete, seccion)
         }
+    }
+
+    /** Libre por horario/lugar: se vuelve a mirar en un rato mientras sigas aqui. */
+    private fun esperarCondiciones() {
+        manejador.removeCallbacks(revisarCondiciones)
+        manejador.postDelayed(revisarCondiciones, REVISION_CONDICIONES_MS)
+    }
+
+    /** true si ahora, por sesion, modo dormir o horario/lugar, toca bloquear. */
+    private fun bloqueoVigente(): Boolean =
+        SesionActual.bloqueoActivo ||
+            ReglasDormir.redesBloqueadas(ModoDormir.fase(this)) ||
+            CondicionesBloqueo.bloqueoVigente(this)
+
+    /**
+     * De noche, una app no permitida: al inicio y pantalla bloqueada, sin
+     * mensajes. Cuenta como intento (varios seguidos cuentan como uno).
+     */
+    private fun bloquearNoche(noche: ReglasDormir.Noche) {
+        // Con la pantalla apagada o en la pantalla de bloqueo no hay nada que hacer.
+        if (!getSystemService(PowerManager::class.java).isInteractive) return
+        if (getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true) return
+        quitarCortina()
+        ModoDormir.anotarIntento(this, noche, System.currentTimeMillis())
+        manejador.removeCallbacks(irAInicio)
+        manejador.removeCallbacks(abrirFocusZone)
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        programarCierreDeFlotantes()
+        manejador.removeCallbacks(bloquearPantalla)
+        manejador.postDelayed(bloquearPantalla, RETRASO_BLOQUEO_PANTALLA_MS)
+    }
+
+    // ---------------------------------------------------------------------
+    // Ventanas flotantes ("imagen en imagen")
+    // ---------------------------------------------------------------------
+
+    /**
+     * Al pulsar "inicio" sobre un video, apps como YouTube lo pasan a una
+     * ventanita flotante que sigue reproduciendose. Se revisa un par de veces
+     * despues de sacarte (la animacion tarda).
+     */
+    private fun programarCierreDeFlotantes() {
+        manejador.removeCallbacks(revisarFlotantes)
+        ESPERAS_VENTANA_FLOTANTE_MS.forEach { manejador.postDelayed(revisarFlotantes, it) }
+    }
+
+    /**
+     * Cierra las ventanas "imagen en imagen" de apps que ahora deben estar
+     * bloqueadas, con la accion "Descartar" (la misma que usa el lector de
+     * pantalla de Android).
+     */
+    private fun cerrarVentanasFlotantes() {
+        val ventanas = try {
+            windows
+        } catch (e: Exception) {
+            emptyList()
+        }
+        for (ventana in ventanas) {
+            if (!ventana.isInPictureInPictureMode) continue
+            val raiz = ventana.root ?: continue
+            val paquete = raiz.packageName?.toString()
+            if (paquete != null && debeBloquearseAhora(paquete)) {
+                val cerrada = raiz.performAction(AccessibilityNodeInfo.ACTION_DISMISS)
+                Diagnostico.anotar("Ventana flotante · $paquete · ${if (cerrada) "CERRADA" else "no se pudo cerrar"}")
+            }
+            reciclar(raiz)
+        }
+    }
+
+    /** true si [paquete] deberia estar bloqueada ahora mismo (mismas reglas que al abrirla). */
+    private fun debeBloquearseAhora(paquete: String): Boolean {
+        if (AppsInstaladas.protegida(paquete)) return false
+        val fase = ModoDormir.fase(this)
+        if (fase == ReglasDormir.Fase.NOCHE) return !ModoDormir.permitidaDeNoche(this, paquete)
+        if (ReglasDormir.redesBloqueadas(fase) && ModoDormir.esRedOJuego(this, paquete)) return true
+        if (!AppsBloqueadas.contiene(this, paquete)) return false
+        if (SesionActual.bloqueoActivo) return true
+        if (!CondicionesBloqueo.bloqueoVigente(this)) return false
+        return !Desbloqueo.activo(this)
+    }
+
+    /** Transicion o mañana: redes, juegos y tus apps cerradas hasta que acabe la mañana. */
+    private fun bloquearPorDormir(paquete: String, seccion: Subventana?) {
+        val noche = ModoDormir.estado(this).second
+        val nombre = if (seccion == null) nombreDe(paquete) else getString(SeccionesBloqueadas.nombre(seccion))
+        val hasta = noche?.finManana?.let(RevisorDormir::hora) ?: ""
+        avisar(getString(R.string.dormir_redes_bloqueadas, nombre, hasta))
+        salirYMostrarFocusZone(seccion)
     }
 
     private fun bloquearPorSesion(paquete: String, seccion: Subventana?) {
@@ -233,6 +492,7 @@ class ServicioBloqueo : AccessibilityService() {
     private fun salirYMostrarFocusZone(seccion: Subventana? = null) {
         manejador.removeCallbacks(irAInicio)
         manejador.removeCallbacks(abrirFocusZone)
+        programarCierreDeFlotantes()
         if (seccion == null) {
             irAInicio.run()
             return
@@ -247,19 +507,38 @@ class ServicioBloqueo : AccessibilityService() {
     // Secciones de WhatsApp e Instagram
     // ---------------------------------------------------------------------
 
-    private fun programarEscaneo() {
+    private fun programarEscaneo(retrasoMs: Long = RETRASO_ESCANEO_MS) {
         if (escaneoPendiente) return
         escaneoPendiente = true
-        manejador.postDelayed(escaneo, RETRASO_ESCANEO_MS)
+        manejador.postDelayed(escaneo, retrasoMs)
     }
 
     private fun escanearSecciones() {
         val paquete = paqueteActual ?: return
+        // De noche ya se encarga revisar() (bloquea la pantalla): nada de cortinas.
+        if (ModoDormir.fase(this) == ReglasDormir.Fase.NOCHE) {
+            quitarCortina()
+            return
+        }
         if (!ReglasSubventanas.vigila(paquete)) return
         // Si la app entera esta bloqueada, ya se encarga revisar().
         if (AppsBloqueadas.contiene(this, paquete)) return
         val activas = SeccionesBloqueadas.actuales(this).intersect(ReglasSubventanas.de(paquete))
-        if (activas.isEmpty()) return
+        if (activas.isEmpty()) {
+            quitarCortina()
+            return
+        }
+        // Fuera de horario/lugar: nada que vigilar por ahora (ni cortina).
+        if (!bloqueoVigente()) {
+            quitarCortina()
+            esperarCondiciones()
+            return
+        }
+        // "Solo chats" incluye Reels e Historias: va por su cuenta.
+        if (Subventana.INSTAGRAM_SOLO_CHATS in activas) {
+            vigilarSoloChats(paquete)
+            return
+        }
         if (SystemClock.elapsedRealtime() - ultimoBloqueoSeccionMs < PAUSA_TRAS_BLOQUEO_MS) return
 
         val raiz = rootInActiveWindow ?: return
@@ -270,38 +549,201 @@ class ServicioBloqueo : AccessibilityService() {
         val vista = leerVista(raiz, paquete)
         val seccion = ReglasSubventanas.detectar(vista, activas)
         Diagnostico.anotar(describir(vista, seccion))
-        when {
-            seccion == null -> Unit
-            // Con "solo chats", cualquier cosa de Instagram (tambien un reel o
-            // una historia) te devuelve a los chats en vez de sacarte de la app.
-            Subventana.INSTAGRAM_SOLO_CHATS in activas -> soloChats(paquete)
-            else -> aplicarReglas(paquete, seccion)
+        if (seccion != null) aplicarReglas(paquete, seccion)
+    }
+
+    // ---------------------------------------------------------------------
+    // Proteccion del telefono (Ajustes, desinstalar, VPN)
+    // ---------------------------------------------------------------------
+
+    private fun revisarAjustes(paquete: String) {
+        val desdeBloqueo = SystemClock.elapsedRealtime() - ultimoBloqueoAjustesMs
+        if (desdeBloqueo < PAUSA_TRAS_BLOQUEO_AJUSTES_MS) {
+            // No se salta la revision: se aplaza hasta que acabe la pausa.
+            programarEscaneo(PAUSA_TRAS_BLOQUEO_AJUSTES_MS - desdeBloqueo)
+            return
+        }
+
+        var titulos = emptyList<String>()
+        var todos = emptyList<String>()
+        var mencionaFocusZone = false
+        val raiz = rootInActiveWindow
+        if (raiz != null && raiz.packageName?.toString() == paquete) {
+            val textos = textosOrdenados(raiz)
+            titulos = textos.take(TEXTOS_TITULO)
+            todos = textos
+            mencionaFocusZone = raiz.findAccessibilityNodeInfosByText(nombreFocusZone()).isNotEmpty()
+        }
+        raiz?.let(::reciclar)
+
+        val resultado = ReglasAjustes.evaluar(
+            ReglasAjustes.Pantalla(paquete, claseActual, titulos, tituloVentana, mencionaFocusZone, todos),
+            zonaAjustes
+        )
+        zonaAjustes = resultado.zonaPermitida
+        Diagnostico.anotar(
+            "Ajustes · ${claseActual?.substringAfterLast('.') ?: "?"} · " +
+                "títulos: ${titulos.joinToString()} · ventana: ${tituloVentana ?: "-"} · ${resultado.veredicto}"
+        )
+        if (resultado.veredicto != ReglasAjustes.Veredicto.ESPERAR) esperasAjustes = 0
+        when (resultado.veredicto) {
+            ReglasAjustes.Veredicto.PERMITIR -> Unit
+            ReglasAjustes.Veredicto.ESPERAR -> {
+                esperasAjustes++
+                if (esperasAjustes <= MAX_ESPERAS_AJUSTES) {
+                    programarEscaneo(ESPERA_AJUSTES_MS)
+                } else {
+                    // Nunca cargo nada reconocible: mejor fuera, por si acaso.
+                    esperasAjustes = 0
+                    ultimoBloqueoAjustesMs = SystemClock.elapsedRealtime()
+                    avisar(getString(R.string.ajustes_bloqueados))
+                    performGlobalAction(GLOBAL_ACTION_HOME)
+                }
+            }
+            ReglasAjustes.Veredicto.BLOQUEAR -> {
+                ultimoBloqueoAjustesMs = SystemClock.elapsedRealtime()
+                avisar(getString(R.string.ajustes_bloqueados))
+                performGlobalAction(GLOBAL_ACTION_HOME)
+            }
+            ReglasAjustes.Veredicto.BLOQUEAR_DESINSTALACION -> {
+                ultimoBloqueoAjustesMs = SystemClock.elapsedRealtime()
+                avisar(getString(R.string.desinstalar_bloqueado))
+                // "Atras" cancela el dialogo; luego al inicio y FocusZone encima.
+                performGlobalAction(GLOBAL_ACTION_BACK)
+                salirYMostrarFocusZone()
+            }
         }
     }
 
     /**
-     * Instagram "solo chats": si tienes desbloqueo activo, todo libre; si no,
-     * te lleva a la bandeja de mensajes (tambien durante una sesion: los chats
-     * siguen permitidos).
+     * Los textos visibles de la pantalla, de arriba a abajo: en Ajustes, el
+     * primero suele ser el titulo ("Wi-Fi", "VPN"...). No se leen campos de texto.
      */
-    private fun soloChats(paquete: String) {
+    private fun textosOrdenados(raiz: AccessibilityNodeInfo): List<String> {
+        val encontrados = mutableListOf<Pair<Rect, String>>()
+        val pendientes = ArrayDeque<AccessibilityNodeInfo>()
+        pendientes.addLast(raiz)
+        var revisados = 0
+        while (pendientes.isNotEmpty()) {
+            val nodo = pendientes.removeFirst()
+            if (revisados < MAX_NODOS) {
+                revisados++
+                val texto = nodo.text?.toString()?.trim()
+                if (!texto.isNullOrEmpty() && nodo.isVisibleToUser && !nodo.isEditable) {
+                    val borde = Rect()
+                    nodo.getBoundsInScreen(borde)
+                    encontrados += borde to texto.take(60)
+                }
+                for (i in 0 until nodo.childCount) {
+                    nodo.getChild(i)?.let { pendientes.addLast(it) }
+                }
+            }
+            if (nodo != raiz) reciclar(nodo)
+        }
+        return encontrados
+            .sortedWith(compareBy<Pair<Rect, String>>({ it.first.top }, { it.first.left }))
+            .map { it.second }
+    }
+
+    private fun nombreFocusZone(): String = applicationInfo.loadLabel(packageManager).toString()
+
+    // ---------------------------------------------------------------------
+    // Instagram "solo chats"
+    // ---------------------------------------------------------------------
+
+    /**
+     * Mira la pantalla de Instagram y, si no estas en los chats, la tapa con
+     * la cortina e intenta llevarte a ellos. Se repite cada
+     * [INTERVALO_SOLO_CHATS_MS] mientras sigas en Instagram.
+     *
+     * Con desbloqueo activo, todo libre. Durante una sesion, los chats siguen
+     * permitidos (es lo unico que deja usar este modo).
+     */
+    private fun vigilarSoloChats(paquete: String) {
         if (Desbloqueo.activo(this)) {
+            quitarCortina()
             programarRevision()
             return
         }
-        val ahora = SystemClock.elapsedRealtime()
-        if (ahora - primerEnvioMs > VENTANA_ENVIOS_MS) {
-            primerEnvioMs = ahora
-            enviosAChats = 0
-        }
-        enviosAChats++
-        ultimoBloqueoSeccionMs = ahora
-        if (enviosAChats > MAX_ENVIOS_A_CHATS || !abrirChatsDeInstagram(paquete)) {
-            // Plan B: lo mismo que las demas secciones (te saca y FocusZone ofrece desbloquear).
-            aplicarReglas(paquete, Subventana.INSTAGRAM_SOLO_CHATS)
+        // Pantalla apagada: no gastar bateria, y sin cortina (no debe tapar la
+        // pantalla de bloqueo). Al encenderla, Instagram vuelve a avisar de
+        // cambios y la vigilancia se reanuda sola.
+        if (!getSystemService(PowerManager::class.java).isInteractive) {
+            quitarCortina()
             return
         }
-        avisar(getString(R.string.solo_chats_aviso))
+        val raiz = rootInActiveWindow
+        if (raiz == null || raiz.packageName?.toString() != paquete) {
+            // Instagram aun no esta en primer plano (o se esta abriendo): reintentar.
+            raiz?.let(::reciclar)
+            programarEscaneo(INTERVALO_SOLO_CHATS_MS)
+            return
+        }
+        val vista = leerVista(raiz, paquete)
+        val enChats = ReglasSubventanas.enChatsDeInstagram(vista)
+        Diagnostico.anotar(describir(vista, if (enChats) null else Subventana.INSTAGRAM_SOLO_CHATS))
+
+        val accion = motorSoloChats.evaluar(
+            enChats = enChats,
+            enVisor = ReglasSubventanas.enVisorDeInstagram(vista),
+            hayBotonMensajes = ReglasSubventanas.botonMensajes(vista) != null,
+            ahoraMs = SystemClock.elapsedRealtime()
+        )
+        when (accion) {
+            MotorSoloChats.Accion.Nada -> Unit
+            MotorSoloChats.Accion.QuitarCortina -> cortina.ocultar()
+            is MotorSoloChats.Accion.Cubrir -> {
+                if (!cortina.mostrar()) {
+                    // Plan B si Android no deja poner la cortina: te saca como las demas secciones.
+                    aplicarReglas(paquete, Subventana.INSTAGRAM_SOLO_CHATS)
+                    return
+                }
+                accion.redireccion?.let { volverAChats(paquete, it) }
+            }
+        }
+        programarEscaneo(INTERVALO_SOLO_CHATS_MS)
+    }
+
+    private fun volverAChats(paquete: String, forma: MotorSoloChats.Redireccion) {
+        when (forma) {
+            MotorSoloChats.Redireccion.ATRAS -> performGlobalAction(GLOBAL_ACTION_BACK)
+            MotorSoloChats.Redireccion.ENLACE -> abrirChatsDeInstagram(paquete)
+            MotorSoloChats.Redireccion.BOTON_MENSAJES ->
+                if (!tocarBotonMensajes(paquete)) abrirChatsDeInstagram(paquete)
+        }
+    }
+
+    /**
+     * Toca el boton de mensajes de Instagram, como si lo hicieras tu.
+     * false si no se encontro en pantalla.
+     */
+    private fun tocarBotonMensajes(paquete: String): Boolean {
+        val raiz = rootInActiveWindow ?: return false
+        try {
+            for (id in ReglasSubventanas.IDS_BOTON_MENSAJES) {
+                val encontrados = raiz.findAccessibilityNodeInfosByViewId("$paquete:id/$id")
+                for (nodo in encontrados) {
+                    // A veces el que reacciona al toque es el "padre" del icono.
+                    var actual: AccessibilityNodeInfo? = nodo
+                    while (actual != null && !actual.isClickable) actual = actual.parent
+                    if (actual?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true) return true
+                }
+            }
+            return false
+        } finally {
+            reciclar(raiz)
+        }
+    }
+
+    private fun quitarCortina() {
+        motorSoloChats.reiniciar()
+        if (cortina.visible) cortina.ocultar()
+    }
+
+    /** Al salir de Instagram desde la cortina: deja de vigilar ya, sin esperar al aviso de Android. */
+    private fun dejarInstagram() {
+        paqueteActual = null
+        quitarCortina()
     }
 
     /** Abre la bandeja de mensajes de Instagram. false si ningun enlace funciono. */
@@ -415,11 +857,15 @@ class ServicioBloqueo : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         _funcionando.value = false
+        quitarCortina()
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
         _funcionando.value = false
+        vigilanteDns?.let { contentResolver.unregisterContentObserver(it) }
+        vigilanteDns = null
+        quitarCortina()
         manejador.removeCallbacksAndMessages(null)
         super.onDestroy()
     }

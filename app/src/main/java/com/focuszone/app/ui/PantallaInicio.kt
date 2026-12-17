@@ -53,10 +53,15 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.focuszone.app.R
 import com.focuszone.app.bloqueo.AppsBloqueadas
+import com.focuszone.app.bloqueo.CondicionesBloqueo
+import com.focuszone.app.bloqueo.ModoDormir
+import com.focuszone.app.bloqueo.RevisorDormir
 import com.focuszone.app.bloqueo.SeccionesBloqueadas
 import com.focuszone.app.bloqueo.SolicitudDesbloqueo
 import com.focuszone.app.bloqueo.Desbloqueo
 import com.focuszone.app.logica.EstadoSesion
+import com.focuszone.app.logica.ReglasCondiciones
+import com.focuszone.app.logica.ReglasDormir
 import com.focuszone.app.logica.Recompensa
 import com.focuszone.app.ui.componentes.MantenerPantallaEncendida
 import com.focuszone.app.ui.componentes.VistaCamara
@@ -65,6 +70,8 @@ import com.focuszone.app.ui.componentes.formatearTiempo
 import com.focuszone.app.ui.componentes.recordarSegundosDesbloqueo
 import com.focuszone.app.ui.theme.AmbarAlerta
 import com.focuszone.app.ui.theme.VerdeEnfoque
+import java.time.LocalDateTime
+import kotlinx.coroutines.delay
 
 // Paneles oscuros translucidos: se leen bien sobre cualquier imagen de camara.
 private val FondoPanel = Color.Black.copy(alpha = 0.6f)
@@ -97,7 +104,31 @@ fun PantallaInicio(
     val appsBloqueadas by remember { AppsBloqueadas.observar(context) }.collectAsStateWithLifecycle()
     val secciones by remember { SeccionesBloqueadas.observar(context) }.collectAsStateWithLifecycle()
     val bloqueoListo = permisos.accesibilidadFuncionando && (appsBloqueadas.isNotEmpty() || secciones.isNotEmpty())
+    // Reglas de horario/lugar: si ahora no se cumple ninguna, todo esta libre.
+    // Se recalcula cada 30 s para que cambie solo al empezar o acabar un horario.
+    val reglas by remember { CondicionesBloqueo.observar(context) }.collectAsStateWithLifecycle()
+    val estadosLugar by remember { CondicionesBloqueo.observarEstados(context) }.collectAsStateWithLifecycle()
+    var ahoraReglas by remember { mutableStateOf(LocalDateTime.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000L)
+            ahoraReglas = LocalDateTime.now()
+        }
+    }
+    val librePorReglas = !ReglasCondiciones.bloqueoVigente(reglas, ahoraReglas) {
+        estadosLugar[it] ?: ReglasCondiciones.EstadoLugar.DESCONOCIDO
+    }
+    // Modo dormir: manda sobre el resto de avisos.
+    val configDormir by remember { ModoDormir.observar(context) }.collectAsStateWithLifecycle()
+    val (faseDormir, nocheDormir) = ReglasDormir.estado(configDormir, ahoraReglas)
     val textoBloqueo = when {
+        faseDormir == ReglasDormir.Fase.TRANSICION && nocheDormir != null ->
+            stringResource(R.string.inicio_dormir_transicion, RevisorDormir.hora(nocheDormir.inicio))
+        faseDormir == ReglasDormir.Fase.NOCHE && nocheDormir != null ->
+            stringResource(R.string.inicio_dormir_noche, RevisorDormir.hora(nocheDormir.fin))
+        faseDormir == ReglasDormir.Fase.MANANA && nocheDormir != null ->
+            stringResource(R.string.inicio_dormir_manana, RevisorDormir.hora(nocheDormir.finManana))
+        bloqueoListo && librePorReglas -> stringResource(R.string.inicio_bloqueo_libre)
         bloqueoListo && secciones.isNotEmpty() ->
             stringResource(R.string.inicio_bloqueo_activo_secciones, appsBloqueadas.size, secciones.size)
         bloqueoListo -> stringResource(R.string.inicio_bloqueo_activo, appsBloqueadas.size)
@@ -168,7 +199,9 @@ fun PantallaInicio(
                 segundosDesbloqueo = recordarSegundosDesbloqueo(),
                 onBloquearYa = { Desbloqueo.cerrar(context) },
                 // Desbloquear sin intentar abrir una app (p. ej. Instagram con "solo chats").
-                onDesbloquear = if (esperando == null && bloqueoListo && saldoHoy > 0) {
+                onDesbloquear = if (esperando == null && bloqueoListo && !librePorReglas &&
+                    faseDormir == ReglasDormir.Fase.LIBRE && saldoHoy > 0
+                ) {
                     { SolicitudDesbloqueo.pedir(context.packageName) }
                 } else {
                     null

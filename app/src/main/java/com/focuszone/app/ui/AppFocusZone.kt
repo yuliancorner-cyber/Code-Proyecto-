@@ -3,6 +3,7 @@ package com.focuszone.app.ui
 import android.os.SystemClock
 import android.widget.Toast
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -15,10 +16,12 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.focuszone.app.R
 import com.focuszone.app.bloqueo.ClaveAcceso
+import com.focuszone.app.bloqueo.ModoDormir
 import com.focuszone.app.bloqueo.SolicitudDesbloqueo
 import com.focuszone.app.logica.EstadoSesion
 import com.focuszone.app.sesion.SesionActual
 import com.focuszone.app.ui.componentes.recordarSaldoHoy
+import kotlinx.coroutines.delay
 
 /**
  * Raiz de la interfaz: elige que pantalla mostrar segun el estado de la sesion.
@@ -62,6 +65,18 @@ fun AppFocusZone() {
         enSegundoPlanoDesde = 0L
     }
 
+    // Modo dormir: ⚙ queda cerrada. Si estaba abierta cuando empezo, se cierra sola.
+    LaunchedEffect(extra) {
+        while (extra == PantallaExtra.BLOQUEO || extra == PantallaExtra.CAMBIAR_CLAVE) {
+            if (ModoDormir.configuracionBloqueada(context)) {
+                extra = PantallaExtra.NINGUNA
+                configDesbloqueada = false
+                Toast.makeText(context, context.getString(R.string.dormir_config_cerrada), Toast.LENGTH_LONG).show()
+            }
+            delay(15_000L)
+        }
+    }
+
     when (val actual = estado) {
         EstadoSesion.Inactivo, is EstadoSesion.Esperando ->
             if (actual == EstadoSesion.Inactivo && SolicitudDesbloqueo.vigente(solicitud)) {
@@ -102,7 +117,13 @@ fun AppFocusZone() {
                     esperando = actual as? EstadoSesion.Esperando,
                     onIniciar = { meta -> SesionActual.iniciar(context, meta) },
                     onCancelar = { SesionActual.abandonar(context) },
-                    onAbrirBloqueo = { extra = PantallaExtra.BLOQUEO },
+                    onAbrirBloqueo = {
+                        if (ModoDormir.configuracionBloqueada(context)) {
+                            Toast.makeText(context, context.getString(R.string.dormir_config_cerrada), Toast.LENGTH_LONG).show()
+                        } else {
+                            extra = PantallaExtra.BLOQUEO
+                        }
+                    },
                     onAbrirEstadisticas = { extra = PantallaExtra.ESTADISTICAS }
                 )
             }

@@ -54,6 +54,7 @@ object PermisosBloqueo {
 
     /** Pantalla "Info de la app" de FocusZone (en Xiaomi: ahi estan "Otros permisos"). */
     fun abrirAjustesDeLaApp(context: Context) {
+        ProteccionTelefono.permitirAjustesUnRato(context)
         context.startActivity(
             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -61,6 +62,8 @@ object PermisosBloqueo {
     }
 
     private fun abrir(context: Context, accion: String) {
+        // Si la proteccion de Ajustes esta activa, deja pasar unos minutos.
+        ProteccionTelefono.permitirAjustesUnRato(context)
         context.startActivity(Intent(accion).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Administrador del dispositivo SIN politicas: FocusZone no puede bloquear la
+     pantalla, borrar el telefono ni nada parecido. Solo lo usa porque, mientras
+     esta activo, Android no deja desinstalar la app. -->
+<device-admin>
+    <uses-policies />
+</device-admin>
