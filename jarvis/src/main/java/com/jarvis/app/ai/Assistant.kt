@@ -15,8 +15,11 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDateTime
 
-/** Una respuesta de la IA y quien la dio ("Groq · openai/gpt-oss-20b"). */
-data class AiReply(val text: String, val source: String)
+/**
+ * Una respuesta de la IA y quien la dio ("Groq · openai/gpt-oss-20b"), con lo
+ * que pidio crear o marcar ([actions], todavia sin hacer).
+ */
+data class AiReply(val text: String, val source: String, val actions: List<AiAction> = emptyList())
 
 /**
  * La IA de JARVIS: decide si pregunta al modelo del celular o al servicio en
@@ -78,12 +81,16 @@ object Assistant {
 
     /**
      * Pregunta a la IA. [history] = la charla hasta ahora (para seguir el hilo).
+     * [spoken] = la respuesta se dira en voz alta (ordenes de voz): mas corta.
+     * Si la IA decidio crear o marcar algo, viene en [AiReply.actions] (sin
+     * ejecutar: lo hace quien llama, con opcion de deshacer).
      * @throws AiException con un mensaje listo para mostrar.
      */
     suspend fun ask(
         question: String,
         history: List<ChatMessage> = emptyList(),
-        now: LocalDateTime = LocalDateTime.now()
+        now: LocalDateTime = LocalDateTime.now(),
+        spoken: Boolean = false
     ): AiReply = withContext(Dispatchers.IO) {
         val context = AppGraph.appContext
         val settings = AppGraph.settings.value
@@ -91,10 +98,10 @@ object Assistant {
         val data = AppGraph.repo.snapshot()
         val name = settings.userName
 
-        when (AiEngine.of(settings.aiEngine)) {
+        val (raw, source) = when (AiEngine.of(settings.aiEngine)) {
             AiEngine.LOCAL -> {
                 val dataText = AiContext.build(data, settings.aboutMe, settings.aiScope, now, AiContext.LOCAL_BUDGET)
-                val system = AiContext.systemPrompt(dataText, now, name)
+                val system = AiContext.systemPrompt(dataText, now, name, spoken)
                 val file = ModelFiles.file(context, settings.aiLocalModel)
                     ?: throw AiException("Choose an AI model in Settings › AI.")
                 val text = lock.withLock {
@@ -105,32 +112,112 @@ object Assistant {
                         scheduleRelease()
                     }
                 }
-                AiReply(text, sourceLabel(settings))
+                text to sourceLabel(settings)
             }
 
             AiEngine.CLOUD -> {
-                val provider = CloudProvider.of(settings.aiProvider)
                 val dataText = AiContext.build(data, settings.aboutMe, settings.aiScope, now, AiContext.CLOUD_BUDGET)
-                val system = AiContext.systemPrompt(dataText, now, name)
-                val client = cloudFactory(cloudBaseUrl(settings), AppGraph.secrets.apiKey(provider.name))
-                var model = settings.aiModel
-                if (model.isBlank()) {
-                    model = ModelChooser.recommended(client.models(), provider)
-                        ?: throw AiException("This service didn't list any chat model. Pick one by hand in Settings › AI.")
-                    AppGraph.settings.update { it.copy(aiModel = model) }
-                }
+                val system = AiContext.systemPrompt(dataText, now, name, spoken)
                 val messages = buildList {
                     add(ChatMessage("system", system))
                     addAll(history.takeLast(8))
                     add(ChatMessage("user", question))
                 }
-                val text = client.chat(model, messages, reasoningEffort = ModelChooser.reasoningEffort(model, provider))
-                AiReply(text, sourceLabel(AppGraph.settings.value))
+                askCloud(settings, messages)
             }
 
             AiEngine.OFF -> throw AiException("The AI is off. Turn it on in Settings › AI.")
         }
+        val parsed = AiActions.parse(raw)
+        AiReply(parsed.text, source, parsed.actions)
     }
+
+    /** Intentos como maximo (entre modelos y servicios) y tiempo total. */
+    private const val MAX_ATTEMPTS = 4
+    private const val MAX_TOTAL_MS = 45_000L
+
+    /**
+     * Pregunta al servicio elegido. Si falla (saturado, limite gratis, modelo
+     * retirado...), prueba otros modelos del mismo servicio y luego tus otras
+     * claves (si "aiFallback" esta activado). Devuelve (respuesta, quien respondio).
+     */
+    private fun askCloud(settings: Settings, messages: List<ChatMessage>): Pair<String, String> {
+        val primary = CloudProvider.of(settings.aiProvider)
+        val services = ModelChooser.serviceOrder(primary, settings.aiFallback) { AppGraph.secrets.hasKey(it.name) }
+        val started = System.currentTimeMillis()
+        val tried = mutableSetOf<String>()
+        var attempts = 0
+        var firstError: AiException? = null
+        var primaryModel = settings.aiModel
+
+        for (provider in services) {
+            val baseUrl = if (provider == primary) cloudBaseUrl(settings) else provider.baseUrl
+            val client = cloudFactory(baseUrl, AppGraph.secrets.apiKey(provider.name))
+            var idsCache: List<String>? = null
+            fun ids(): List<String> = idsCache ?: (
+                try {
+                    cachedModels(provider, baseUrl, client)
+                } catch (e: AiException) {
+                    if (firstError == null) firstError = e
+                    emptyList()
+                }
+                ).also { idsCache = it }
+
+            var first = if (provider == primary) settings.aiModel else ""
+            if (first.isBlank()) {
+                first = ModelChooser.recommended(ids(), provider) ?: continue
+                if (provider == primary) {
+                    AppGraph.settings.update { it.copy(aiModel = first) }
+                    primaryModel = first
+                }
+            }
+            val queue = ArrayDeque(listOf(first))
+            var addedAlternatives = false
+            while (queue.isNotEmpty()) {
+                if (attempts >= MAX_ATTEMPTS || System.currentTimeMillis() - started > MAX_TOTAL_MS) {
+                    throw firstError ?: AiException("The AI didn't answer. Try again.")
+                }
+                val model = queue.removeFirst()
+                if (!tried.add("${provider.name}|$model")) continue
+                attempts++
+                try {
+                    val text = client.chat(model, messages, reasoningEffort = ModelChooser.reasoningEffort(model, provider))
+                    val name = if (provider == CloudProvider.CUSTOM) "Cloud" else provider.label
+                    val backup = provider != primary || model != primaryModel
+                    return text to (if (backup) "$name · $model (backup)" else "$name · $model")
+                } catch (e: AiException) {
+                    if (firstError == null) firstError = e
+                    if (!settings.aiFallback) throw e
+                    when (ModelChooser.nextAfter(e)) {
+                        ModelChooser.Next.STOP -> throw firstError!!
+                        ModelChooser.Next.OTHER_SERVICE -> queue.clear()
+                        ModelChooser.Next.OTHER_MODEL -> if (!addedAlternatives) {
+                            addedAlternatives = true
+                            val exclude = tried.filter { it.startsWith("${provider.name}|") }
+                                .map { it.substringAfter('|') }.toSet()
+                            queue.addAll(ModelChooser.alternatives(ids(), provider, exclude))
+                        }
+                    }
+                }
+            }
+        }
+        throw firstError ?: AiException("The AI didn't answer. Try again.")
+    }
+
+    /** Las listas de modelos cambian poco: se guardan unas horas. */
+    private val modelCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<String>>>()
+    private const val MODEL_CACHE_MS = 6 * 60 * 60_000L
+
+    private fun cachedModels(provider: CloudProvider, baseUrl: String, client: CloudAi): List<String> {
+        val key = "${provider.name}|$baseUrl"
+        modelCache[key]?.let { (at, ids) -> if (System.currentTimeMillis() - at < MODEL_CACHE_MS) return ids }
+        val ids = client.models()
+        modelCache[key] = System.currentTimeMillis() to ids
+        return ids
+    }
+
+    /** Para pruebas. */
+    internal fun clearCache() = modelCache.clear()
 
     private fun engineFor(file: File, cacheDir: File): LocalAi {
         val current = local

@@ -46,6 +46,46 @@ class VoiceCommandsTest {
     }
 
     @Test
+    fun `asking JARVIS to schedule something in natural spanish`() {
+        // La frase tal cual la dicto el celular (con "necesito" repetido).
+        assertEquals(
+            Command.AddTask("Subir el proceso de SAP", today, 18 * 60, remind = true),
+            parse("necesito Necesito que me agendas una tarea necesito subir el proceso de SAP hoy a las 6 de la tarde")
+        )
+        for (phrase in listOf(
+            "necesito que me agendes comprar pan",
+            "puedes agendarme comprar pan",
+            "quiero crear una tarea para comprar pan",
+            "agéndame comprar pan",
+            "agenda una tarea de comprar pan"
+        )) {
+            assertEquals(phrase, Command.AddTask("Comprar pan", null, null, remind = false), parse(phrase))
+        }
+        assertEquals(
+            Command.AddTask("Llamar a mamá", null, null, remind = true),
+            parse("necesito que me recuerdes llamar a mamá")
+        )
+        // Esto no son tareas: las resuelve la IA.
+        for (phrase in listOf("quiero programar en Kotlin", "necesito ayuda con mi tesis", "programa de televisión favorito")) {
+            assertTrue(phrase, parse(phrase) is Command.Unknown)
+        }
+    }
+
+    @Test
+    fun `finding a task by its name`() {
+        val tasks = listOf(
+            com.jarvis.app.data.Task(id = 1, title = "Llamar al banco", dueDate = today.plusDays(3).toEpochDay()),
+            com.jarvis.app.data.Task(id = 2, title = "Llamar al banco", dueDate = today.toEpochDay()),
+            com.jarvis.app.data.Task(id = 3, title = "Estudiar cálculo", done = true),
+            com.jarvis.app.data.Task(id = 4, title = "Renovar la cédula")
+        )
+        assertEquals(2L, VoiceCommands.matchTask("llamar al banco", tasks, today)?.id) // la que vence antes
+        assertEquals(4L, VoiceCommands.matchTask("la cedula", tasks, today)?.id)
+        assertNull(VoiceCommands.matchTask("estudiar calculo", tasks, today)) // ya hecha
+        assertNull(VoiceCommands.matchTask("pasear al perro", tasks, today))
+    }
+
+    @Test
     fun `english task phrasings`() {
         val expected = Command.AddTask("Buy bread", null, null, remind = false)
         for (phrase in listOf(

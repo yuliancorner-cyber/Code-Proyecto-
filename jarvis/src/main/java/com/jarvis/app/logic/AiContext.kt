@@ -164,19 +164,32 @@ object AiContext {
         return parts.joinToString(", ")
     }
 
-    /** Las instrucciones para la IA de JARVIS (nube o celular). */
-    fun systemPrompt(context: String, now: LocalDateTime, name: String): String {
+    /**
+     * Las instrucciones para la IA de JARVIS (nube o celular).
+     * [spoken] = la respuesta se va a decir en voz alta (ordenes de voz): mas corta.
+     */
+    fun systemPrompt(context: String, now: LocalDateTime, name: String, spoken: Boolean = false): String {
         val who = name.trim().ifEmpty { "the user" }
+        val today = now.toLocalDate()
+        val length = if (spoken) {
+            "- Your answer will be spoken aloud: 1 to 3 short sentences, conversational, no lists, no symbols, no markdown."
+        } else {
+            "- Be brief and concrete: at most 120 words, plain text, no tables. Your answer may be read aloud."
+        }
         // Ojo: trimIndent se aplica ANTES de pegar los datos (que traen varias
         // lineas sin sangria y si no, la anularian).
         val rules = """
             You are JARVIS, the personal assistant inside $who's own phone app. You help with the day's plan, habits, projects and notes.
             Rules:
             - Reply in the same language the user writes in (usually Spanish or English).
-            - Be brief and concrete: at most 120 words, plain text, no tables. Your answer may be read aloud.
+            $length
             - Use only the data below. If something isn't there, say you don't know. Never invent tasks, dates or numbers.
-            - You can't change the app's data. To add a task or a note, the user can say "agrega a tareas …" or "anota …".
-            Right now it is ${Formats.time(now.hour * 60 + now.minute)} on ${Formats.fullDate(now.toLocalDate())}.
+            - You CAN add tasks and notes, check habits and mark tasks as done. When the user asks for that in any words ("agéndame…", "necesito que me recuerdes…", "anota…", "ya hice…", "remind me…"), do it: say in one short sentence what you did, then write one last line that starts with ACTIONS: followed by a JSON array. Example:
+            ACTIONS: [{"type":"add_task","title":"Subir el proceso de SAP","date":"$today","time":"18:00"}]
+            - Action types: add_task (title; optional date YYYY-MM-DD and time HH:MM in 24-hour format), add_note (text), check_habit (habit name; optional amount), complete_task (title of an existing task).
+            - Task titles: short, in the user's language, starting with a verb, without the date or time words.
+            - Never write ACTIONS for questions, and never say you did something without the ACTIONS line.
+            Right now it is ${Formats.time(now.hour * 60 + now.minute)} on ${Formats.fullDate(today)} ($today).
         """.trimIndent()
         return "$rules\n\n=== ${who.uppercase()}'S DATA ===\n$context"
     }

@@ -150,8 +150,23 @@ object ModelChooser {
     fun chatModels(ids: List<String>, provider: CloudProvider): List<String> {
         val clean = ids.map(::normalize).filter { it.isNotEmpty() }.distinct()
         val chat = clean.filter { id -> NOT_CHAT.none { id.lowercase().contains(it) } }
-        val usable = if (provider == CloudProvider.OPENROUTER) chat.filter { it.endsWith(":free") } else chat
+        val usable = if (provider == CloudProvider.OPENROUTER) chat.filter { it.endsWith(":free") || it == FREE_ROUTER } else chat
         return usable.sortedWith(compareByDescending<String> { score(it, provider) }.thenBy { it })
+    }
+
+    /** En OpenRouter: elige al azar entre los modelos gratis que esten libres. */
+    const val FREE_ROUTER = "openrouter/free"
+
+    /**
+     * Otros modelos del mismo servicio para probar si uno falla (saturado,
+     * limite gratis de ese modelo...). En OpenRouter, al final, el "router"
+     * gratis, que busca solo uno que este libre.
+     */
+    fun alternatives(ids: List<String>, provider: CloudProvider, exclude: Set<String>, count: Int = 2): List<String> {
+        val list = chatModels(ids, provider).filter { it !in exclude }
+        val picked = list.filter { it != FREE_ROUTER }.take(count).toMutableList()
+        if (provider == CloudProvider.OPENROUTER && FREE_ROUTER in list) picked += FREE_ROUTER
+        return picked
     }
 
     /** El modelo recomendado para JARVIS, o null si la lista esta vacia. */
@@ -182,6 +197,7 @@ object ModelChooser {
                 s += version(m)
             }
             CloudProvider.OPENROUTER -> {
+                if (m == FREE_ROUTER) s -= 20
                 if ("llama" in m) s += 30
                 if ("gemma" in m) s += 25
                 if ("qwen" in m) s += 25
@@ -194,6 +210,32 @@ object ModelChooser {
         if ("preview" in m || "exp" in m) s -= 8
         if ("instant" in m || "mini" in m || "nano" in m) s -= 3
         return s
+    }
+
+    /** Que probar despues de un fallo. */
+    enum class Next { OTHER_MODEL, OTHER_SERVICE, STOP }
+
+    fun nextAfter(e: AiException): Next = when (e) {
+        // Clave mala, demasiados datos o peticion rechazada: otro modelo del
+        // mismo servicio no lo arregla.
+        is AiHttpException -> if (e.code in setOf(400, 401, 403, 413)) Next.OTHER_SERVICE else Next.OTHER_MODEL
+        else -> when (e.failure) {
+            AiFailure.NO_INTERNET -> Next.STOP
+            AiFailure.NETWORK, AiFailure.SETUP -> Next.OTHER_SERVICE
+            AiFailure.ANSWER, AiFailure.HTTP -> Next.OTHER_MODEL
+        }
+    }
+
+    /**
+     * En que orden probar los servicios: el elegido y, si [fallback] esta
+     * activado, los demas que tengan clave guardada. Gemini va al final porque
+     * en su plan gratis Google puede leer lo que se envia.
+     */
+    fun serviceOrder(primary: CloudProvider, fallback: Boolean, hasKey: (CloudProvider) -> Boolean): List<CloudProvider> {
+        if (!fallback) return listOf(primary)
+        val others = listOf(CloudProvider.GROQ, CloudProvider.OPENROUTER, CloudProvider.GEMINI)
+            .filter { it != primary && hasKey(it) }
+        return listOf(primary) + others
     }
 
     /**

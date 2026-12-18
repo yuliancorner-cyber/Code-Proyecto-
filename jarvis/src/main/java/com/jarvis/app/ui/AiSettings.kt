@@ -456,6 +456,20 @@ private fun CloudSection(settings: Settings) {
     ) {
         if (testing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Test the connection")
     }
+    // Si el servicio esta saturado o sin preguntas gratis: otros modelos y tus otras claves.
+    val others = remember(provider, keyVersion) {
+        listOf(CloudProvider.GROQ, CloudProvider.OPENROUTER, CloudProvider.GEMINI)
+            .filter { it != provider && AppGraph.secrets.hasKey(it.name) }
+    }
+    SwitchRow("If it fails, try other models and keys", settings.aiFallback) { on ->
+        AppGraph.settings.update { it.copy(aiFallback = on) }
+    }
+    Hint(
+        if (others.isEmpty()) "When ${provider.label} is busy or out of free questions, JARVIS tries its other models. " +
+            "Save a key for another service too and it will use it as a backup."
+        else "When ${provider.label} is busy or out of free questions, JARVIS tries its other models, then: " +
+            others.joinToString(", ") { it.label } + "."
+    )
 
     if (showKey) {
         KeyDialog(

@@ -132,6 +132,7 @@ object BackupCodec {
         .put("aiShareProjects", s.aiShareProjects)
         .put("aiShareHabits", s.aiShareHabits)
         .put("aiShareNotes", s.aiShareNotes)
+        .put("aiFallback", s.aiFallback)
 
     private fun settings(o: JSONObject): Settings {
         val d = Settings()
@@ -171,7 +172,8 @@ object BackupCodec {
             aiShareTasks = o.optBoolean("aiShareTasks", d.aiShareTasks),
             aiShareProjects = o.optBoolean("aiShareProjects", d.aiShareProjects),
             aiShareHabits = o.optBoolean("aiShareHabits", d.aiShareHabits),
-            aiShareNotes = o.optBoolean("aiShareNotes", d.aiShareNotes)
+            aiShareNotes = o.optBoolean("aiShareNotes", d.aiShareNotes),
+            aiFallback = o.optBoolean("aiFallback", d.aiFallback)
         )
     }
 

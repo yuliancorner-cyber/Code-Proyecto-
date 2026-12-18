@@ -9,7 +9,7 @@ La app está **en inglés**, con tema negro AMOLED y acento cian.
 - **Internet:** para el clima (Open-Meteo, sin clave y sin GPS), para descargar un
   modelo de IA si lo pides, y para la IA en la nube **solo si la activas**. Todo lo
   demás vive en el celular.
-- **Versión actual:** 0.6.1
+- **Versión actual:** 0.7.0
 
 ## Qué hace
 
@@ -97,6 +97,24 @@ I speak to JARVIS in*):
 | *"¿Qué tengo hoy?"*, *"¿cómo voy con mis hábitos?"* | Te lo dice en voz alta |
 | Cualquier otra cosa | Si la IA está encendida, **la IA responde** (v0.6); si no, la guarda como nota |
 
+### Pantalla de voz (v0.7)
+
+Al hablarle a JARVIS (widget, atajo, panel rápido o "Hey Jarvis") se abre una pantalla
+completa negra con un **orbe animado** (diseño propio):
+
+| Estado | Cómo se ve |
+|---|---|
+| **Listening** | Las ondas y la corona de marcas se mueven con el volumen de tu voz |
+| **Thinking** | Los anillos giran rápido y un barrido da vueltas |
+| **Speaking** | El orbe late con cada palabra que dice JARVIS |
+
+- Ves en vivo lo que vas diciendo y, al final, la respuesta y lo que hizo.
+- **Toca el orbe** para dejar de escuchar, callar a JARVIS o volver a hablar.
+- Si JARVIS te hace una pregunta, **vuelve a escuchar solo** y recuerda la conversación.
+  Si no respondes, se cierra.
+- Las respuestas habladas son cortas (1 a 3 frases) y suenan seguidas, sin pausas.
+- La pantalla no se apaga mientras hablas.
+
 ## "Hey Jarvis" (v0.5)
 
 *Settings › Hey Jarvis › Listen for "Hey Jarvis"*. Dices **"Hey Jarvis"** (en inglés),
@@ -167,6 +185,33 @@ El modelo se carga al preguntar y se libera tras 3 minutos sin uso.
 app de Claude (si no está instalada, eliges la app). Allí puedes preguntar lo que
 quieras. No necesita clave.
 
+### La IA hace cosas por ti (v0.7)
+
+Además de responder, la IA puede **crear tareas** (con fecha, hora y recordatorio),
+**guardar notas**, **marcar hábitos** y **completar tareas**. Funciona hablando o en
+el chat: *"necesito que me agendes subir el proceso de SAP hoy a las 6 de la tarde"*,
+*"ya llamé al banco"*, *"anota el libro Deep Work"*.
+
+- Lo que hizo aparece debajo de la respuesta en cian: *✓ Task added: … · Today, 6:00 PM*.
+- **Undo** lo deshace todo de una vez.
+- Como mucho 5 cosas por respuesta. Nunca borra nada.
+- Por dentro: la IA escribe al final una línea `ACTIONS: [...]` (que no ves ni oyes) y
+  JARVIS la ejecuta (`ai/AiActions.kt` y `ai/ActionRunner.kt`).
+
+### Si un servicio falla, prueba otro (v0.7)
+
+Los planes gratis a veces dicen *"límite alcanzado"* o *"servicio saturado"*. Con
+*Settings › AI › If it fails, try other models and keys* (activado por defecto), JARVIS:
+
+1. prueba otros 2 modelos del mismo servicio (en OpenRouter, al final, `openrouter/free`,
+   que busca solo uno libre);
+2. si sigue fallando o la clave no sirve, usa **tus otras claves guardadas**, en este
+   orden: Groq, OpenRouter y Gemini (Gemini al final por privacidad).
+
+Como mucho 4 intentos y 45 segundos. Debajo de la respuesta ves quién respondió, con
+*(backup)* si no fue tu modelo elegido. Consejo: guarda una clave de Groq **y** una de
+OpenRouter para que casi nunca falle.
+
 ### Privacidad
 
 - *What the AI can see:* apaga Tasks, Projects, Habits o Notes si no quieres compartirlos.
@@ -233,16 +278,17 @@ JARVIS usa el motor de texto a voz del celular. Para que suene bien:
 elijas (Drive, Descargas…). **Import** reemplaza TODO lo que haya por el contenido
 del archivo. No hay sincronización en la nube: haz una copia de vez en cuando.
 
-## Pruebas automáticas (226)
+## Pruebas automáticas (250)
 
 Corren en el PC, sin celular. En Android Studio: panel izquierdo ›
 `jarvis/kotlin+java/com.jarvis.app (test)` › clic derecho › **Run 'Tests in…'**.
 
 | Carpeta | Qué prueba |
 |---|---|
-| `logic/` (149) | Próxima alarma, repeticiones, intenciones, rachas y porcentajes, listas de tareas, proyectos, el texto del resumen, lectura del clima, elección de voz, check-ins, órdenes de voz (español e inglés), lo que se le pasa a la IA, copia de seguridad |
-| `android/` (63) | Con un Android simulado (Robolectric): base de datos y acciones, lo que queda programado en AlarmManager, la alarma de principio a fin, los check-ins, la captura rápida, "Hey Jarvis", el chat con la IA (con un servidor falso), la actualización de la base de datos sin perder datos, y un recorrido por las pantallas |
-| `ai/` (10) | Elegir modelo, limpiar las respuestas, errores de la nube (clave mala, límite gratis, sin internet) |
+| `logic/` (151) | Próxima alarma, repeticiones, intenciones, rachas y porcentajes, listas de tareas, proyectos, el texto del resumen, lectura del clima, elección de voz, check-ins, órdenes de voz (español e inglés, frases naturales y repetidas), lo que se le pasa a la IA, copia de seguridad |
+| `android/` (71) | Con un Android simulado (Robolectric): base de datos y acciones, lo que queda programado en AlarmManager, la alarma de principio a fin, los check-ins, la captura rápida y la pantalla de voz, "Hey Jarvis", el chat con la IA (con servidores falsos): acciones con Undo y respaldo entre modelos y servicios, la actualización de la base de datos sin perder datos, y un recorrido por las pantallas |
+| `ai/` (18) | Elegir modelo y respaldos, leer las acciones de la IA, limpiar las respuestas, errores de la nube (clave mala, límite gratis, sin internet) |
+| `capture/` (6) | Las cuentas del orbe animado (volumen, pulsos de cada palabra, ondas) |
 | `voice/` (4) | El detector de "Hey Jarvis" con audio real |
 
 La prueba de la IA del celular con un modelo de verdad se salta salvo que la pidas
@@ -291,7 +337,8 @@ jarvis/src/main/java/com/jarvis/app/
   reminders/                      Recordatorios de tareas y hábitos (notificaciones)
     CheckIns.kt                     Las preguntas del día y sus botones (Yes / Not today / Later)
   capture/                        Captura rápida
-    CaptureActivity.kt              La ventanita para escribir o hablar
+    CaptureActivity.kt              La ventanita para escribir, y la pantalla de voz
+    VoiceOrb.kt                     El orbe animado (ondas y anillos) de la pantalla de voz
     VoiceActions.kt                 Ejecuta lo que dijiste (tarea, nota, hábito, IA)
     CaptureWidget.kt, CaptureTiles.kt, Shortcuts.kt, Dictation.kt
   voice/                          "Hey Jarvis"
@@ -302,6 +349,7 @@ jarvis/src/main/java/com/jarvis/app/
     LocalAi.kt, ModelFiles.kt       Modelo en el celular (LiteRT-LM): cargar, descargar, importar
     CloudAi.kt, AiModels.kt         Groq / Gemini / OpenRouter / propio, y elegir modelo
     AskSession.kt, AiText.kt        El chat y limpiar las respuestas para pantalla y voz
+    AiActions.kt, ActionRunner.kt   Lo que la IA pide hacer (tareas, notas, hábitos) y deshacerlo
     ClaudeShare.kt                  Send to Claude
   ui/                             Pantallas (Compose)
     JarvisRoot.kt                   Navegación: pestañas y editores
@@ -347,7 +395,8 @@ No pide ubicación, cámara ni contactos. El micrófono solo se usa si enciendes
 | 2.2 | Captura rápida: widget, panel rápido, atajos, compartir y voz | ✅ Hecho (v0.4) |
 | 2.3 | "Hey Jarvis" sin internet | ✅ Hecho (v0.5) |
 | 3 | IA gratis: en el celular, en la nube con clave gratis, o en la app de Claude | ✅ Hecho (v0.6) |
-| — | Ideas: que la IA cree y edite tareas por ti, "Oye Jarvis" en español, Google Calendar en el resumen | Pendiente |
+| 3.1 | La IA crea tareas, notas y marca hábitos; respaldo entre servicios; pantalla de voz con orbe | ✅ Hecho (v0.7) |
+| — | Ideas: respuestas que se oyen mientras llegan (streaming), "Oye Jarvis" en español, Google Calendar en el resumen | Pendiente |
 
 Datos del clima: [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0).
 Modelos de "Hey Jarvis": openWakeWord, CC BY-NC-SA 4.0 (uso personal, no comercial;

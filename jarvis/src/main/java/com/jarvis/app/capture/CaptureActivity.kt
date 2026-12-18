@@ -12,12 +12,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -28,14 +24,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Mic
@@ -59,19 +56,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.jarvis.app.ai.ChatMessage
 import com.jarvis.app.alarm.Speaker
 import com.jarvis.app.alarm.VoiceStyle
 import com.jarvis.app.data.AppGraph
@@ -83,16 +83,16 @@ import com.jarvis.app.ui.theme.Black
 import com.jarvis.app.ui.theme.Cyan
 import com.jarvis.app.ui.theme.CyanContainer
 import com.jarvis.app.ui.theme.JarvisTheme
-import com.jarvis.app.ui.theme.OnCyan
 import com.jarvis.app.ui.theme.SurfaceCard
 import com.jarvis.app.ui.theme.TextMuted
 import com.jarvis.app.ui.theme.TextPrimary
 import com.jarvis.app.ui.theme.TextSecondary
 import com.jarvis.app.ui.theme.Warning
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Ventana de captura rapida: se abre ENCIMA de lo que estes haciendo (desde
@@ -161,12 +161,18 @@ class CaptureActivity : ComponentActivity() {
     }
 }
 
-private enum class VoicePhase { IDLE, LISTENING, WORKING, DONE, ERROR }
+internal enum class VoicePhase { IDLE, LISTENING, WORKING, SPEAKING, DONE, ERROR }
 
 @Composable
 private fun CaptureScreen(initialMode: String, initialText: String, onClose: () -> Unit) {
     var mode by rememberSaveable { mutableStateOf(initialMode) }
     val noRipple = remember { MutableInteractionSource() }
+
+    // Hablarle a JARVIS ocupa toda la pantalla.
+    if (mode == CaptureActivity.MODE_VOICE) {
+        VoiceScreen(onClose = onClose, onType = { mode = CaptureActivity.MODE_TASK })
+        return
+    }
 
     Box(
         Modifier
@@ -189,15 +195,11 @@ private fun CaptureScreen(initialMode: String, initialText: String, onClose: () 
                 Text("JARVIS", style = MaterialTheme.typography.labelMedium, color = Cyan, modifier = Modifier.weight(1f))
                 IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, contentDescription = "Close", tint = TextSecondary) }
             }
-            if (mode == CaptureActivity.MODE_VOICE) {
-                VoicePanel(onClose = onClose, onType = { mode = CaptureActivity.MODE_TASK })
-            } else {
-                TypePanel(
-                    initialKind = mode,
-                    initialText = initialText,
-                    onSaved = onClose
-                )
-            }
+            TypePanel(
+                initialKind = mode,
+                initialText = initialText,
+                onSaved = onClose
+            )
         }
     }
 }
@@ -337,9 +339,13 @@ private fun TypePanel(initialKind: String, initialText: String, onSaved: () -> U
     }
 }
 
-/** Hablarle a JARVIS: escucha, entiende la orden, la ejecuta y responde. */
+/**
+ * Hablarle a JARVIS, a pantalla completa: escucha, entiende la orden, la
+ * ejecuta y responde en voz alta. Si JARVIS te hace una pregunta, vuelve a
+ * escuchar solo (y recuerda lo que se hablo).
+ */
 @Composable
-private fun VoicePanel(onClose: () -> Unit, onType: () -> Unit) {
+private fun VoiceScreen(onClose: () -> Unit, onType: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by AppGraph.settings.flow.collectAsStateWithLifecycle()
@@ -349,9 +355,22 @@ private fun VoicePanel(onClose: () -> Unit, onType: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var undone by remember { mutableStateOf(false) }
     var touched by remember { mutableStateOf(false) }
-    val speaker = remember { Speaker(context, asAlarm = false) }
+    // true = JARVIS pregunto algo y escucha tu respuesta sin que toques nada.
+    var followUp by remember { mutableStateOf(false) }
+    val history = remember { mutableListOf<ChatMessage>() }
+    val levels = remember { VoiceLevels() }
+    val speaker = remember { Speaker(context, asAlarm = false).also { it.onWord = { levels.lastWordAt = System.nanoTime() } } }
+    var job by remember { mutableStateOf<Job?>(null) }
     DisposableEffect(Unit) { onDispose { speaker.shutdown() } }
 
+    // La pantalla no se apaga mientras hablas con JARVIS.
+    val view = LocalView.current
+    DisposableEffect(Unit) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
+
+    lateinit var listen: () -> Unit
     val dictation = remember {
         Dictation(
             context,
@@ -360,97 +379,206 @@ private fun VoicePanel(onClose: () -> Unit, onType: () -> Unit) {
             onResult = { text ->
                 heard = text
                 phase = VoicePhase.WORKING
-                scope.launch {
-                    val r = VoiceActions.run(text)
+                job = scope.launch {
+                    val r = VoiceActions.run(text, history = history.toList())
                     result = r
-                    phase = VoicePhase.DONE
+                    r.aiAnswer?.let { answer ->
+                        history += ChatMessage("user", text)
+                        history += ChatMessage("assistant", answer)
+                        while (history.size > 8) history.removeAt(0)
+                    }
+                    phase = VoicePhase.SPEAKING
                     speaker.speak(r.spoken, VoiceStyle.from(AppGraph.settings.value, r.spanish))
-                    // Manos libres: se cierra solo al terminar de hablar (las
-                    // respuestas de la IA se quedan un poco mas para leerlas).
-                    delay(if (r.aiSource != null) 8_000 else 2_500)
-                    if (!touched) onClose()
+                    phase = VoicePhase.DONE
+                    if (touched) return@launch
+                    if (r.aiAnswer?.trimEnd()?.endsWith("?") == true) {
+                        // JARVIS pregunto algo: escucha la respuesta.
+                        followUp = true
+                        listen()
+                    } else {
+                        // Manos libres: se cierra solo al terminar de hablar (las
+                        // respuestas de la IA se quedan un poco mas para leerlas).
+                        delay(if (r.aiSource != null) 8_000 else 2_500)
+                        if (!touched) onClose()
+                    }
                 }
             },
             onError = {
-                error = it
-                phase = VoicePhase.ERROR
-            }
+                levels.mic = 0f
+                if (followUp && !touched && it == Dictation.NOT_HEARD) {
+                    // No respondiste a la pregunta: se cierra sin regañarte.
+                    onClose()
+                } else {
+                    error = it
+                    phase = VoicePhase.ERROR
+                }
+            },
+            onLevel = { levels.mic = it }
         )
     }
     DisposableEffect(Unit) { onDispose { dictation.destroy() } }
-    val listen = rememberMicPermission(onDenied = {
+    listen = rememberMicPermission(onDenied = {
         error = "JARVIS needs microphone permission to hear you."
         phase = VoicePhase.ERROR
     }) {
         error = null
-        result = null
+        if (!followUp) result = null
         heard = ""
         undone = false
+        levels.mic = 0f
         phase = VoicePhase.LISTENING
         dictation.start(settings.voiceLanguage)
     }
     LaunchedEffect(Unit) { listen() }
 
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        val pulse = rememberInfiniteTransition(label = "pulse")
-        val scale by pulse.animateFloat(
-            initialValue = 1f,
-            targetValue = if (phase == VoicePhase.LISTENING) 1.15f else 1f,
-            animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
-            label = "scale"
-        )
+    VoiceStage(
+        phase = phase,
+        thinking = if (com.jarvis.app.ai.Assistant.isOn(settings)) "Thinking…" else "On it…",
+        heard = heard,
+        result = result,
+        error = error,
+        undone = undone,
+        levels = levels,
+        onOrb = {
+            touched = true
+            followUp = false
+            when (phase) {
+                VoicePhase.LISTENING -> dictation.stop()
+                VoicePhase.SPEAKING -> speaker.stop()
+                VoicePhase.WORKING -> Unit
+                else -> listen()
+            }
+        },
+        onUndo = {
+            touched = true
+            speaker.stop()
+            val undo = result?.undo
+            if (undo != null) scope.launch {
+                undo()
+                undone = true
+            }
+        },
+        onTalk = {
+            touched = true
+            followUp = false
+            speaker.stop()
+            listen()
+        },
+        onType = {
+            touched = true
+            job?.cancel()
+            speaker.stop()
+            dictation.destroy()
+            onType()
+        },
+        onClose = {
+            job?.cancel()
+            onClose()
+        }
+    )
+}
+
+/**
+ * Lo que se ve al hablar con JARVIS (sin microfono ni voz: solo dibuja), para
+ * poder probarlo. [frozen] congela el orbe en un cuadro.
+ */
+@Composable
+internal fun VoiceStage(
+    phase: VoicePhase,
+    thinking: String,
+    heard: String,
+    result: VoiceResult?,
+    error: String?,
+    undone: Boolean,
+    levels: VoiceLevels,
+    onOrb: () -> Unit,
+    onUndo: () -> Unit,
+    onTalk: () -> Unit,
+    onType: () -> Unit,
+    onClose: () -> Unit,
+    frozen: OrbFrame? = null
+) {
+    val orbMode = when (phase) {
+        VoicePhase.IDLE, VoicePhase.DONE -> OrbMode.IDLE
+        VoicePhase.LISTENING -> OrbMode.LISTENING
+        VoicePhase.WORKING -> OrbMode.THINKING
+        VoicePhase.SPEAKING -> OrbMode.SPEAKING
+        VoicePhase.ERROR -> OrbMode.ERROR
+    }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF02080B), Black, Color(0xFF02080B))))
+            .systemBarsPadding()
+            .padding(horizontal = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+            Text(
+                "J A R V I S",
+                style = MaterialTheme.typography.labelLarge,
+                color = Cyan,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, contentDescription = "Close", tint = TextSecondary) }
+        }
+
+        // El orbe ocupa el espacio libre; tocarlo = escuchar / parar.
         Box(
-            modifier = Modifier
-                .padding(vertical = 8.dp)
-                .size(84.dp)
-                .scale(scale)
-                .background(if (phase == VoicePhase.LISTENING) Cyan else CyanContainer, CircleShape)
-                .clickable {
-                    touched = true
-                    if (phase == VoicePhase.LISTENING) dictation.stop() else listen()
-                }
-                .semantics { contentDescription = if (phase == VoicePhase.LISTENING) "Stop listening" else "Talk to JARVIS" },
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onOrb)
+                .semantics {
+                    contentDescription = when (phase) {
+                        VoicePhase.LISTENING -> "Stop listening"
+                        VoicePhase.SPEAKING -> "Stop talking"
+                        else -> "Talk to JARVIS"
+                    }
+                },
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                Icons.Rounded.Mic,
-                contentDescription = null,
-                tint = if (phase == VoicePhase.LISTENING) OnCyan else Cyan,
-                modifier = Modifier.size(40.dp)
-            )
+            VoiceOrb(orbMode, levels, Modifier.fillMaxSize(), frozen)
         }
-        Text(
-            when (phase) {
-                VoicePhase.IDLE, VoicePhase.LISTENING -> "Listening…"
-                VoicePhase.WORKING -> if (com.jarvis.app.ai.Assistant.isOn(settings)) "Thinking…" else "On it…"
-                VoicePhase.DONE -> ""
-                VoicePhase.ERROR -> ""
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = TextSecondary
-        )
+
+        val status = when (phase) {
+            VoicePhase.IDLE, VoicePhase.LISTENING -> "Listening…"
+            VoicePhase.WORKING -> thinking
+            VoicePhase.SPEAKING -> "Speaking…"
+            VoicePhase.DONE -> "Tap the orb to talk again"
+            VoicePhase.ERROR -> ""
+        }
+        if (status.isNotEmpty()) {
+            Text(status.uppercase(), style = MaterialTheme.typography.labelMedium, color = if (phase == VoicePhase.DONE) TextMuted else Cyan)
+        }
         if (heard.isNotBlank()) {
             Text(
                 "“$heard”",
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 color = TextPrimary,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 6.dp)
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 8.dp)
             )
         }
         result?.let { r ->
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .background(Black, RoundedCornerShape(14.dp))
+                    .heightIn(max = 240.dp)
+                    .background(SurfaceCard.copy(alpha = 0.85f), RoundedCornerShape(16.dp))
+                    .border(1.dp, CyanContainer, RoundedCornerShape(16.dp))
+                    .verticalScroll(rememberScrollState())
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 if (undone) {
                     Text("Undone.", style = MaterialTheme.typography.bodyLarge, color = TextSecondary)
                 } else {
-                    for (line in r.spoken) Text(line, style = MaterialTheme.typography.bodyLarge, color = TextPrimary)
+                    Text(r.spoken.joinToString(" "), style = MaterialTheme.typography.bodyLarge, color = TextPrimary)
                     r.detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Cyan) }
                     r.aiSource?.let { Text("AI · $it", style = MaterialTheme.typography.labelSmall, color = TextSecondary) }
                 }
@@ -461,38 +589,19 @@ private fun VoicePanel(onClose: () -> Unit, onType: () -> Unit) {
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val r = result
-            if (r?.undo != null && !undone) {
-                OutlinedButton(onClick = {
-                    touched = true
-                    speaker.stop()
-                    scope.launch {
-                        r.undo.invoke()
-                        undone = true
-                    }
-                }) { Text("Undo") }
-            }
-            if (phase == VoicePhase.DONE || phase == VoicePhase.ERROR) {
-                OutlinedButton(onClick = {
-                    touched = true
-                    speaker.stop()
-                    listen()
-                }) { Text("Talk again") }
-            }
-            TextButton(onClick = {
-                touched = true
-                dictation.destroy()
-                onType()
-            }) { Text("Type instead") }
+            if (result?.undo != null && !undone) OutlinedButton(onClick = onUndo) { Text("Undo") }
+            if (phase == VoicePhase.DONE || phase == VoicePhase.ERROR) OutlinedButton(onClick = onTalk) { Text("Talk again") }
+            TextButton(onClick = onType) { Text("Type instead") }
         }
-        if (phase == VoicePhase.LISTENING && heard.isBlank()) {
+        if (phase == VoicePhase.LISTENING && heard.isBlank() && result == null) {
             Text(
-                "Try: “agrega a tareas llamar al banco mañana a las 3”, “anota que…”, “marca lectura”, “¿qué tengo hoy?”",
+                "Try: “agéndame llamar al banco mañana a las 3”, “anota que…”, “marca lectura”, “¿qué tengo hoy?”",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextMuted,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 8.dp)
+                modifier = Modifier.padding(top = 4.dp)
             )
         }
+        Spacer(Modifier.height(12.dp))
     }
 }

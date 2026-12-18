@@ -11,11 +11,29 @@ import java.net.UnknownHostException
 /** Un mensaje de la conversacion con la IA. role = "system", "user" o "assistant". */
 data class ChatMessage(val role: String, val content: String)
 
+/** Que tipo de fallo fue: decide si vale la pena probar otro modelo u otro servicio. */
+enum class AiFailure {
+    /** Error de configuracion o algo que no se arregla cambiando de modelo. */
+    SETUP,
+    /** Sin internet: ningun servicio va a funcionar. */
+    NO_INTERNET,
+    /** El servicio no contesto a tiempo o se corto la conexion. */
+    NETWORK,
+    /** El modelo devolvio una respuesta vacia o rara. */
+    ANSWER,
+    /** Error HTTP (ver [AiHttpException.code]). */
+    HTTP
+}
+
 /** Algo salio mal al hablar con la IA. [message] se muestra tal cual al usuario. */
-open class AiException(message: String, cause: Throwable? = null) : Exception(message, cause)
+open class AiException(
+    message: String,
+    cause: Throwable? = null,
+    val failure: AiFailure = AiFailure.SETUP
+) : Exception(message, cause)
 
 /** El servicio respondio con un error HTTP ([code]). */
-class AiHttpException(val code: Int, message: String) : AiException(message)
+class AiHttpException(val code: Int, message: String) : AiException(message, failure = AiFailure.HTTP)
 
 /**
  * Cliente para servicios de IA en la nube con la API de chat de OpenAI
@@ -71,7 +89,7 @@ class CloudAi(
                 throw e
             }
             val choice = json.optJSONArray("choices")?.optJSONObject(0)
-                ?: throw AiException("The AI sent an empty answer. Try again.")
+                ?: throw AiException("The AI sent an empty answer. Try again.", failure = AiFailure.ANSWER)
             val content = choice.optJSONObject("message")?.optString("content").orEmpty()
             val text = AiText.clean(content)
             val cut = choice.optString("finish_reason") == "length"
@@ -83,7 +101,8 @@ class CloudAi(
             }
             throw AiException(
                 if (cut) "This model used all its space thinking and didn't answer. Try again or choose another model in Settings › AI › Model."
-                else "The AI sent an empty answer. Try again or choose another model."
+                else "The AI sent an empty answer. Try again or choose another model.",
+                failure = AiFailure.ANSWER
             )
         }
     }
@@ -131,16 +150,16 @@ class CloudAi(
             return try {
                 JSONObject(text)
             } catch (e: Exception) {
-                throw AiException("The service sent something that isn't a valid answer.", e)
+                throw AiException("The service sent something that isn't a valid answer.", e, AiFailure.ANSWER)
             }
         } catch (e: AiException) {
             throw e
         } catch (e: UnknownHostException) {
-            throw AiException("No internet connection (or the service address is wrong).", e)
+            throw AiException("No internet connection (or the service address is wrong).", e, AiFailure.NO_INTERNET)
         } catch (e: SocketTimeoutException) {
-            throw AiException("The service took too long to answer. Try again.", e)
+            throw AiException("The service took too long to answer. Try again.", e, AiFailure.NETWORK)
         } catch (e: IOException) {
-            throw AiException("Couldn't reach the service: ${e.message ?: "network error"}.", e)
+            throw AiException("Couldn't reach the service: ${e.message ?: "network error"}.", e, AiFailure.NETWORK)
         } finally {
             connection.disconnect()
         }

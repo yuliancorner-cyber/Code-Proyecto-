@@ -6,13 +6,19 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
-/** Una pregunta de la charla con JARVIS y su respuesta (o el error). */
+/**
+ * Una pregunta de la charla con JARVIS y su respuesta (o el error).
+ * [done]: lo que la IA creo o marco ("✓ Task added: …"); [undo] lo deshace.
+ */
 data class AskTurn(
     val id: Long,
     val question: String,
     val answer: String? = null,
     val error: String? = null,
-    val source: String = ""
+    val source: String = "",
+    val done: List<String> = emptyList(),
+    val undo: (suspend () -> Unit)? = null,
+    val undone: Boolean = false
 ) {
     val pending: Boolean get() = answer == null && error == null
 }
@@ -43,7 +49,13 @@ object AskSession {
         job = AppGraph.scope.launch {
             val updated = try {
                 val reply = Assistant.ask(text, history)
-                turn.copy(answer = reply.text, source = reply.source)
+                val result = if (reply.actions.isEmpty()) null else ActionRunner.run(reply.actions)
+                turn.copy(
+                    answer = reply.text.ifBlank { result?.confirmations?.joinToString(" ").orEmpty() },
+                    source = reply.source,
+                    done = result?.lines.orEmpty(),
+                    undo = result?.undo
+                )
             } catch (e: AiException) {
                 turn.copy(error = e.message ?: "The AI failed.")
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -53,6 +65,13 @@ object AskSession {
             }
             state.value = state.value.map { if (it.id == turn.id) updated else it }
         }
+    }
+
+    /** Deshace lo que la IA creo o marco en [turn]. */
+    fun undo(turn: AskTurn) {
+        val undo = turn.undo ?: return
+        state.value = state.value.map { if (it.id == turn.id) it.copy(undone = true, undo = null) else it }
+        AppGraph.scope.launch { undo() }
     }
 
     /** Vuelve a preguntar la ultima pregunta que fallo. */

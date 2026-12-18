@@ -51,6 +51,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -266,7 +267,8 @@ fun AskScreen(
                             }
                             Toast.makeText(context, "Saved to your Inbox", Toast.LENGTH_SHORT).show()
                         },
-                        onRetry = { AskSession.retry(turn) }
+                        onRetry = { AskSession.retry(turn) },
+                        onUndo = { AskSession.undo(turn) }
                     )
                 }
             }
@@ -336,7 +338,8 @@ private fun TurnView(
     onSpeak: () -> Unit,
     onCopy: () -> Unit,
     onSave: () -> Unit,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    onUndo: () -> Unit
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Tu pregunta, a la derecha.
@@ -378,6 +381,27 @@ private fun TurnView(
                 }
                 else -> {
                     Text(rich(turn.answer.orEmpty()), style = MaterialTheme.typography.bodyLarge, color = TextPrimary)
+                    // Lo que JARVIS creo o marco por ti, con opcion de deshacer.
+                    if (turn.done.isNotEmpty()) {
+                        Column(
+                            Modifier
+                                .padding(top = 10.dp)
+                                .fillMaxWidth()
+                                .background(CyanContainer.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            if (turn.undone) {
+                                Text("Undone.", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                            } else {
+                                for (line in turn.done) {
+                                    Text(line, style = MaterialTheme.typography.bodyMedium, color = Cyan)
+                                }
+                                if (turn.undo != null) {
+                                    TextButton(onClick = onUndo, contentPadding = PaddingValues(0.dp)) { Text("Undo") }
+                                }
+                            }
+                        }
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                         Text(
                             turn.source,

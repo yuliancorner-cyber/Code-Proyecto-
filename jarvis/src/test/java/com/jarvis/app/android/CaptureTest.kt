@@ -14,6 +14,7 @@ import android.widget.TextView
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -132,7 +133,7 @@ class CaptureTest {
         assertTrue(saved.spoken.single().contains("saved it as a note"))
         assertEquals("la reunión fue muy productiva", repo.notes.all().single().body)
 
-        VoiceActions.askAi = { question -> AiReply("**Respuesta:** preguntaste $question", "Test AI") }
+        VoiceActions.askAi = { question, _ -> AiReply("**Respuesta:** preguntaste $question", "Test AI") }
         val answered = VoiceActions.run("Jarvis, ¿cuál es la capital de Francia?")
         assertEquals(listOf("Respuesta: preguntaste ¿cuál es la capital de Francia?"), answered.spoken)
         assertTrue(answered.spanish)
@@ -140,19 +141,19 @@ class CaptureTest {
         assertEquals(1, repo.notes.all().size)
 
         // IA apagada (devuelve null): a la bandeja, como antes.
-        VoiceActions.askAi = { null }
+        VoiceActions.askAi = { _, _ -> null }
         VoiceActions.run("otra idea")
         assertEquals(2, repo.notes.all().size)
 
         // Si la IA falla, se explica por que y no se pierde nada: va a la bandeja.
-        VoiceActions.askAi = { throw AiException("No internet connection (or the service address is wrong).") }
+        VoiceActions.askAi = { _, _ -> throw AiException("No internet connection (or the service address is wrong).") }
         val failed = VoiceActions.run("otra idea suelta")
         assertEquals(
             listOf("No internet connection (or the service address is wrong).", "I saved it as a note in your Inbox."),
             failed.spoken
         )
         assertEquals(3, repo.notes.all().size)
-        VoiceActions.askAi = { throw IllegalStateException("boom") }
+        VoiceActions.askAi = { _, _ -> throw IllegalStateException("boom") }
         assertEquals("The AI failed.", VoiceActions.run("una mas").spoken.first())
     }
 
@@ -201,10 +202,13 @@ class CaptureTest {
         shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
 
         ActivityScenario.launch<CaptureActivity>(CaptureActivity.intent(context, CaptureActivity.MODE_VOICE)).use {
-            waitForText("Listening")
+            waitForText("LISTENING")
             waitFor("JARVIS to start listening") { ShadowSpeechRecognizer.getLatestSpeechRecognizer() != null }
             val recognizer = shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
             assertEquals("es-CO", recognizer.lastRecognizerIntent.getStringExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE))
+            // Pantalla completa: el orbe escucha el volumen de tu voz.
+            compose.onNodeWithContentDescription("Stop listening").assertExists()
+            compose.runOnIdle { recognizer.triggerOnRmsChanged(8f) }
             compose.onRoot().captureRoboImage("build/screenshots/15-capture-voice.png")
 
             val results = Bundle().apply {

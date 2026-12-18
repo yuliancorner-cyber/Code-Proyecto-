@@ -47,18 +47,30 @@ object VoiceCommands {
     private val TRAILING_PLEASE = Regex("[\\s,]+(?:por\\s+favor|please)[\\s.!]*$", OPT)
 
     private val TASK_PATTERNS = listOf(
-        // espanol
+        // espanol. Estrictas a proposito ("quiero programar en Kotlin" NO es una
+        // tarea): llevan "me" o la palabra tarea/cita. Lo demas lo entiende la IA.
+        // "necesito que me agendes una tarea…", "puedes ponerme…"
+        Regex("^(?:necesito|quiero|puedes|podr[ií]as)\\s+(?:que\\s+)?me\\s+(?:agend|agreg|a[nñ]ad|pong|pon|cre|apunt|anot|program)\\w*\\s+(?:una\\s+|la\\s+|esta\\s+)?(?:nueva\\s+)?(?:tarea|cita|pendiente)?\\s*(?:de|para|que|:|,)?\\s*(.+)$", OPT),
+        // "puedes agendarme…", "necesito crear una tarea…"
+        Regex("^(?:necesito|quiero|puedes|podr[ií]as)\\s+(?:que\\s+)?(?:agend|program|anot|apunt)\\w*me\\s+(?:una\\s+|la\\s+)?(?:nueva\\s+)?(?:tarea|cita|pendiente)?\\s*(?:de|para|que|:|,)?\\s*(.+)$", OPT),
+        Regex("^(?:necesito|quiero|puedes|podr[ií]as)\\s+(?:que\\s+)?(?:agend|agreg|a[nñ]ad|pong|pon|cre|apunt|anot|program)\\w*\\s+(?:una|la|esta)\\s+(?:nueva\\s+)?(?:tarea|cita|pendiente)\\s*(?:de|para|que|:|,)?\\s*(.+)$", OPT),
+        // "agéndame…", "agenda una cita…"
+        Regex("^(?:ag[eé]ndame|progr[aá]mame)\\s+(?:una\\s+|la\\s+)?(?:nueva\\s+)?(?:tarea|cita|pendiente)?\\s*(?:de|para|que|:|,)?\\s*(.+)$", OPT),
+        Regex("^(?:agenda|programa)\\s+(?:una|la)\\s+(?:nueva\\s+)?(?:tarea|cita|pendiente)\\s*(?:de|para|que|:|,)?\\s*(.+)$", OPT),
         Regex("^(?:agrega(?:r)?|a[nñ]ade|a[nñ]adir|pon(?:er)?|crea(?:r)?|mete|apunta|anota)\\s+(?:a|en)\\s+(?:mis\\s+|las\\s+|la\\s+lista\\s+de\\s+)?tareas?\\s*[:,]?\\s+(.+)$", OPT),
         Regex("^(?:agrega(?:r)?|a[nñ]ade|a[nñ]adir|pon(?:er)?|crea(?:r)?|apunta|anota)\\s+(?:una\\s+|la\\s+)?(?:nueva\\s+)?tarea\\s*(?:de|para|:|,)?\\s+(.+)$", OPT),
         Regex("^(?:nueva\\s+tarea|tarea)\\s*[:,]?\\s+(.+)$", OPT),
         Regex("^tengo\\s+que\\s+(.+)$", OPT),
         // ingles
         Regex("^(?:add|create|make)\\s+(?:a\\s+|an\\s+)?(?:new\\s+)?task\\s*(?:to|:|,)?\\s+(.+)$", OPT),
+        Regex("^schedule\\s+(?:a\\s+)?(?:task\\s+)?(?:to\\s+)?(.+)$", OPT),
         Regex("^add\\s+(?:to\\s+)?(?:my\\s+)?(?:tasks?|to-?do(?:\\s+list)?)\\s*[:,]?\\s+(.+)$", OPT),
         Regex("^(?:new\\s+task|task|to-?do)\\s*[:,]?\\s+(.+)$", OPT),
         Regex("^i\\s+(?:have|need)\\s+to\\s+(.+)$", OPT)
     )
     private val REMIND_PATTERNS = listOf(
+        Regex("^(?:necesito|quiero|puedes|podr[ií]as)\\s+(?:que\\s+)?recordarme\\s+(?:que\\s+(?:tengo\\s+que\\s+)?|de\\s+)?(.+)$", OPT),
+        Regex("^(?:necesito|quiero)\\s+que\\s+me\\s+recuerdes\\s+(?:que\\s+(?:tengo\\s+que\\s+)?|de\\s+)?(.+)$", OPT),
         Regex("^recu[eé]rdame\\s+(?:que\\s+(?:tengo\\s+que\\s+)?|de\\s+)?(.+)$", OPT),
         Regex("^remind\\s+me\\s+(?:to\\s+|that\\s+|about\\s+)?(.+)$", OPT)
     )
@@ -90,8 +102,11 @@ object VoiceCommands {
         OPT
     )
 
+    /** "necesito Necesito que…" -> "necesito que…" (el dictado a veces repite). */
+    private val STUTTER = Regex("\\b(\\p{L}+)(?:\\s+\\1\\b)+", OPT)
+
     fun parse(raw: String, now: LocalDateTime): Command {
-        var text = raw.trim()
+        var text = STUTTER.replace(raw.trim(), "$1")
         // "Oye Jarvis," / "por favor" al principio, varias veces si hace falta.
         repeat(3) { text = WAKE.replaceFirst(text, "").trim() }
         text = TRAILING_PLEASE.replace(text, "").trim().trimEnd('.', '!')
@@ -138,11 +153,14 @@ object VoiceCommands {
         return Command.AddTask(title, parsed.date, parsed.minutes, remind = remind || parsed.minutes != null)
     }
 
-    /** "el buscar informacion" -> "Buscar informacion". */
+    /** "el buscar informacion" -> "Buscar informacion"; "necesito subir…" -> "Subir…". */
     fun cleanTitle(text: String): String {
         var t = text.trim().trim(',', ';', ':', '.', ' ')
-        val leading = Regex("^(?:el|la|los|las|un|una|que|de|del|to|a)\\s+", RegexOption.IGNORE_CASE)
-        repeat(2) { t = leading.replaceFirst(t, "").trim() }
+        val leading = Regex(
+            "^(?:el|la|los|las|un|una|que|de|del|to|a|necesito|debo|tengo\\s+que|hay\\s+que|i\\s+need\\s+to|i\\s+have\\s+to)\\s+",
+            RegexOption.IGNORE_CASE
+        )
+        repeat(3) { t = leading.replaceFirst(t, "").trim() }
         return capitalize(t)
     }
 
@@ -177,6 +195,26 @@ object VoiceCommands {
         "el", "la", "los", "las", "de", "del", "mi", "mis", "un", "una", "my", "the", "of", "to", "habito", "habit",
         "ya", "hoy", "today", "done", "hecho", "como", "as"
     )
+
+    /**
+     * La tarea pendiente a la que se refiere [query] ("llamar al banco"), o null.
+     * Hace falta que coincida al menos la mitad de las palabras. Entre empates,
+     * la que vence antes (atrasadas y de hoy primero).
+     */
+    fun matchTask(query: String, tasks: List<com.jarvis.app.data.Task>, today: java.time.LocalDate): com.jarvis.app.data.Task? {
+        val q = words(query).toSet()
+        if (q.isEmpty()) return null
+        val needed = (q.size + 1) / 2
+        return tasks.filter { !it.done }
+            .map { task ->
+                val name = words(task.title).toSet()
+                task to q.count { word -> name.any { it == word || (word.length >= 4 && it.startsWith(word.take(4))) } }
+            }
+            .filter { it.second >= needed }
+            .sortedWith(compareByDescending<Pair<com.jarvis.app.data.Task, Int>> { it.second }
+                .thenBy { it.first.dueDate ?: (today.toEpochDay() + 10_000) })
+            .firstOrNull()?.first
+    }
 
     /** El habito al que se refiere [query], o null si ninguno se parece. */
     fun matchHabit(query: String, habits: List<Habit>): Habit? {

@@ -7,6 +7,7 @@ import com.jarvis.app.ai.AiException
 import com.jarvis.app.ai.AskSession
 import com.jarvis.app.ai.Assistant
 import com.jarvis.app.ai.ClaudeShare
+import com.jarvis.app.ai.CloudAi
 import com.jarvis.app.ai.FakeAiServer
 import com.jarvis.app.ai.LocalModels
 import com.jarvis.app.ai.ModelFiles
@@ -18,6 +19,7 @@ import com.jarvis.app.data.Task
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -43,10 +45,20 @@ class AiFlowTest {
     private val server = FakeAiServer()
     private val day = LocalDate.now().toEpochDay()
 
+    private val realFactory = Assistant.cloudFactory
+
+    /** Ninguna prueba debe salir a internet: lo que no sea este PC va a un puerto cerrado. */
+    @Before
+    fun offline() {
+        Assistant.cloudFactory = { url, key -> CloudAi(if (url.startsWith("http://127.0.0.1")) url else "http://127.0.0.1:1/v1", key) }
+    }
+
     @After
     fun stop() {
         AskSession.clear()
         server.close()
+        Assistant.cloudFactory = realFactory
+        Assistant.clearCache()
     }
 
     /** IA en la nube apuntando al servidor falso; responde con [answer]. */
@@ -181,6 +193,115 @@ class AiFlowTest {
         assertTrue(AskSession.turns.value.last().error!!.startsWith("The service is having problems"))
         AskSession.clear()
         assertTrue(AskSession.turns.value.isEmpty())
+    }
+
+    @Test
+    fun `the AI can add a task from what you say, and you can undo it`() = runBlocking {
+        val today = LocalDate.now()
+        useFakeCloud {
+            "Listo, señor Stark. Lo agendé para hoy a las 6 de la tarde.\n" +
+                "ACTIONS: [{\"type\":\"add_task\",\"title\":\"Subir el proceso de SAP\",\"date\":\"$today\",\"time\":\"18:00\"}]"
+        }
+        val result = VoiceActions.run("Jarvis, que no se me pase lo de SAP esta tarde")
+        assertEquals("Listo, señor Stark. Lo agendé para hoy a las 6 de la tarde.", result.spoken.joinToString(" "))
+        val task = repo.tasks.all().single()
+        assertEquals("Subir el proceso de SAP", task.title)
+        assertEquals(today.toEpochDay(), task.dueDate)
+        assertEquals(18 * 60, task.dueMinutes)
+        assertEquals(0, task.reminderBefore)
+        assertTrue(result.detail!!, result.detail!!.startsWith("✓ Task added: Subir el proceso de SAP"))
+
+        // La IA supo que puede hacerlo y que debe responder corto (es por voz).
+        val system = JSONObject(chatRequests().single().body).getJSONArray("messages").getJSONObject(0).getString("content")
+        assertTrue(system, "ACTIONS:" in system)
+        assertTrue(system, "short" in system)
+
+        result.undo!!.invoke()
+        assertTrue(repo.tasks.all().isEmpty())
+    }
+
+    @Test
+    fun `in the chat the AI can save notes and finish tasks`() = runBlocking {
+        val id = repo.saveTask(Task(title = "Call the bank", dueDate = day), emptyList())
+        useFakeCloud {
+            "Done, sir.\nACTIONS: [{\"type\":\"complete_task\",\"title\":\"call the bank\"}," +
+                "{\"type\":\"add_note\",\"text\":\"Book: Deep Work\"}]"
+        }
+        AskSession.ask("I already called the bank. Also save the book Deep Work")
+        waitUntil { AskSession.turns.value.none { it.pending } }
+        val turn = AskSession.turns.value.single()
+        assertEquals("Done, sir.", turn.answer)
+        assertEquals(2, turn.done.size)
+        assertTrue(repo.tasks.byId(id)!!.done)
+        assertEquals("Book: Deep Work", repo.notes.all().single().body)
+
+        AskSession.undo(turn)
+        assertTrue(AskSession.turns.value.single().undone)
+        waitUntil { runBlocking { !repo.tasks.byId(id)!!.done && repo.notes.all().isEmpty() } }
+    }
+
+    @Test
+    fun `when a model is busy another one answers`() = runBlocking {
+        useFakeCloud()
+        server.handler = { request ->
+            when (request.path) {
+                "/v1/models" -> 200 to """{"data":[{"id":"llama3.2"},{"id":"qwen3"}]}"""
+                else -> if (JSONObject(request.body).getString("model") == "llama3.2") {
+                    429 to """{"error":{"message":"Rate limit"}}"""
+                } else {
+                    200 to FakeAiServer.chatReply("Backup answer.")
+                }
+            }
+        }
+        AppGraph.settings.update { it.copy(aiModel = "llama3.2") }
+        val reply = Assistant.ask("Hi")
+        assertEquals("Backup answer.", reply.text)
+        assertEquals("Cloud · qwen3 (backup)", reply.source)
+        assertEquals("llama3.2", AppGraph.settings.value.aiModel) // tu eleccion no cambia
+
+        // Con el respaldo apagado, el error llega tal cual.
+        AppGraph.settings.update { it.copy(aiFallback = false) }
+        try {
+            Assistant.ask("Hi")
+            fail()
+        } catch (e: AiException) {
+            assertTrue(e.message!!, e.message!!.startsWith("You reached the free limit"))
+        }
+    }
+
+    @Test
+    fun `when a service fails your other keys answer`() = runBlocking {
+        FakeAiServer().use { router ->
+            // Groq rechaza la clave; OpenRouter responde. Gemini no tiene clave: no se usa.
+            server.handler = { request ->
+                if (request.path == "/v1/models") 200 to """{"data":[{"id":"llama-3.3-70b-versatile"}]}"""
+                else 401 to """{"error":{"message":"Invalid API Key"}}"""
+            }
+            router.handler = { request ->
+                if (request.path == "/v1/models") 200 to """{"data":[{"id":"meta-llama/llama-3.3-70b-instruct:free"},{"id":"openai/gpt-5"}]}"""
+                else 200 to FakeAiServer.chatReply("From OpenRouter.")
+            }
+            Assistant.cloudFactory = { url, key ->
+                CloudAi(
+                    when {
+                        "groq" in url -> server.baseUrl
+                        "openrouter" in url -> router.baseUrl
+                        else -> "http://127.0.0.1:1/v1"
+                    },
+                    key
+                )
+            }
+            AppGraph.secrets.setApiKey("GROQ", "gsk_one")
+            AppGraph.secrets.setApiKey("OPENROUTER", "sk-or-two")
+            AppGraph.settings.update { it.copy(setupDone = true, aiEngine = "CLOUD", aiProvider = "GROQ", aiModel = "llama-3.3-70b-versatile") }
+
+            val reply = Assistant.ask("Hi")
+            assertEquals("From OpenRouter.", reply.text)
+            assertEquals("OpenRouter · meta-llama/llama-3.3-70b-instruct:free (backup)", reply.source)
+            assertEquals(1, chatRequests().size) // Groq: un solo intento (clave mala, no se insiste)
+            val sent = router.requests.single { it.path == "/v1/chat/completions" }
+            assertEquals("Bearer sk-or-two", sent.headers["authorization"])
+        }
     }
 
     @Test

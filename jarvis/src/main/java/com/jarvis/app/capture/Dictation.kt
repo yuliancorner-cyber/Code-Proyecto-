@@ -20,7 +20,9 @@ class Dictation(
     private val onListening: (Boolean) -> Unit,
     private val onPartial: (String) -> Unit,
     private val onResult: (String) -> Unit,
-    private val onError: (String) -> Unit
+    private val onError: (String) -> Unit,
+    /** Volumen de tu voz mientras hablas, de 0 a 1 (para animar la pantalla). */
+    private val onLevel: (Float) -> Unit = {}
 ) {
     private val appContext = context.applicationContext
     private var recognizer: SpeechRecognizer? = null
@@ -39,9 +41,12 @@ class Dictation(
         r.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) = onListening(true)
             override fun onBeginningOfSpeech() = Unit
-            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onRmsChanged(rmsdB: Float) = onLevel(OrbMath.micLevel(rmsdB))
             override fun onBufferReceived(buffer: ByteArray?) = Unit
-            override fun onEndOfSpeech() = onListening(false)
+            override fun onEndOfSpeech() {
+                onLevel(0f)
+                onListening(false)
+            }
             override fun onEvent(eventType: Int, params: Bundle?) = Unit
 
             override fun onPartialResults(partialResults: Bundle?) {
@@ -91,7 +96,7 @@ class Dictation(
         bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim()
 
     companion object {
-        const val NOT_HEARD = "I didn't catch that. Tap the mic and try again."
+        const val NOT_HEARD = "I didn't catch that. Please try again."
 
         fun message(error: Int): String = when (error) {
             SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> NOT_HEARD

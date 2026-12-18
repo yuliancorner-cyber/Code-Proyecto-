@@ -69,7 +69,9 @@ data class Settings(
     val aiShareTasks: Boolean = true,
     val aiShareProjects: Boolean = true,
     val aiShareHabits: Boolean = true,
-    val aiShareNotes: Boolean = true
+    val aiShareNotes: Boolean = true,
+    /** Si el servicio de IA falla, probar otros modelos y tus otras claves. */
+    val aiFallback: Boolean = true
 ) {
     companion object {
         const val VOICE_SPANISH = "es-CO"
@@ -173,7 +175,8 @@ class SettingsStore(context: Context) {
             aiShareTasks = prefs.getBoolean("aiShareTasks", d.aiShareTasks),
             aiShareProjects = prefs.getBoolean("aiShareProjects", d.aiShareProjects),
             aiShareHabits = prefs.getBoolean("aiShareHabits", d.aiShareHabits),
-            aiShareNotes = prefs.getBoolean("aiShareNotes", d.aiShareNotes)
+            aiShareNotes = prefs.getBoolean("aiShareNotes", d.aiShareNotes),
+            aiFallback = prefs.getBoolean("aiFallback", d.aiFallback)
         )
     }
 
@@ -212,6 +215,7 @@ class SettingsStore(context: Context) {
             .putBoolean("aiShareProjects", s.aiShareProjects)
             .putBoolean("aiShareHabits", s.aiShareHabits)
             .putBoolean("aiShareNotes", s.aiShareNotes)
+            .putBoolean("aiFallback", s.aiFallback)
             .apply()
     }
 }

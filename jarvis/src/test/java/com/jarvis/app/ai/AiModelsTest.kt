@@ -88,4 +88,41 @@ class AiModelsTest {
         assertEquals("low", ModelChooser.reasoningEffort("openai/gpt-oss-20b:free", CloudProvider.OPENROUTER))
         assertEquals(null, ModelChooser.reasoningEffort("meta-llama/llama-3.3-70b-instruct:free", CloudProvider.OPENROUTER))
     }
+
+    @Test
+    fun `what to try when the AI fails`() {
+        fun http(code: Int) = ModelChooser.nextAfter(AiHttpException(code, "x"))
+        assertEquals(ModelChooser.Next.OTHER_MODEL, http(429)) // saturado o sin preguntas gratis
+        assertEquals(ModelChooser.Next.OTHER_MODEL, http(503))
+        assertEquals(ModelChooser.Next.OTHER_MODEL, http(404)) // modelo retirado
+        assertEquals(ModelChooser.Next.OTHER_SERVICE, http(401)) // clave mala
+        assertEquals(ModelChooser.Next.OTHER_SERVICE, http(413))
+        assertEquals(ModelChooser.Next.STOP, ModelChooser.nextAfter(AiException("x", failure = AiFailure.NO_INTERNET)))
+        assertEquals(ModelChooser.Next.OTHER_SERVICE, ModelChooser.nextAfter(AiException("x", failure = AiFailure.NETWORK)))
+        assertEquals(ModelChooser.Next.OTHER_MODEL, ModelChooser.nextAfter(AiException("x", failure = AiFailure.ANSWER)))
+
+        val keys = setOf(CloudProvider.GEMINI, CloudProvider.GROQ)
+        assertEquals(
+            listOf(CloudProvider.OPENROUTER, CloudProvider.GROQ, CloudProvider.GEMINI),
+            ModelChooser.serviceOrder(CloudProvider.OPENROUTER, true) { it in keys }
+        )
+        assertEquals(listOf(CloudProvider.GEMINI, CloudProvider.GROQ), ModelChooser.serviceOrder(CloudProvider.GEMINI, true) { it in keys })
+        assertEquals(listOf(CloudProvider.GROQ), ModelChooser.serviceOrder(CloudProvider.GROQ, false) { true })
+    }
+
+    @Test
+    fun `other models to try, and the free router on OpenRouter`() {
+        val ids = listOf(
+            "google/gemma-4-26b-a4b-it:free", "meta-llama/llama-3.3-70b-instruct:free", "qwen/qwen3-32b:free",
+            "openrouter/free", "anthropic/claude-sonnet-5.5"
+        )
+        assertEquals(
+            listOf("meta-llama/llama-3.3-70b-instruct:free", "google/gemma-4-26b-a4b-it:free", "openrouter/free"),
+            ModelChooser.alternatives(ids, CloudProvider.OPENROUTER, exclude = setOf("qwen/qwen3-32b:free"))
+        )
+        assertEquals(
+            listOf("llama-3.3-70b-versatile"),
+            ModelChooser.alternatives(listOf("openai/gpt-oss-120b", "llama-3.3-70b-versatile", "whisper-large-v3"), CloudProvider.GROQ, setOf("openai/gpt-oss-120b"))
+        )
+    }
 }

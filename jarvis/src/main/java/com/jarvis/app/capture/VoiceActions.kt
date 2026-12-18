@@ -1,8 +1,10 @@
 package com.jarvis.app.capture
 
+import com.jarvis.app.ai.ActionRunner
 import com.jarvis.app.ai.AiException
 import com.jarvis.app.ai.AiReply
 import com.jarvis.app.ai.AiText
+import com.jarvis.app.ai.ChatMessage
 import com.jarvis.app.alarm.BriefingLoader
 import com.jarvis.app.data.AppData
 import com.jarvis.app.data.AppGraph
@@ -10,7 +12,6 @@ import com.jarvis.app.data.Task
 import com.jarvis.app.logic.Command
 import com.jarvis.app.logic.DaySummary
 import com.jarvis.app.logic.Formats
-import com.jarvis.app.logic.HabitStats
 import com.jarvis.app.logic.Language
 import com.jarvis.app.logic.VoiceCommands
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +30,9 @@ data class VoiceResult(
     /** true si [spoken] esta en espanol (respuestas de la IA): cambia la voz. */
     val spanish: Boolean = false,
     /** Quien respondio, si fue la IA ("On this phone · Gemma 4 E2B"). */
-    val aiSource: String? = null
+    val aiSource: String? = null,
+    /** Lo que respondio la IA (para seguir la conversacion), o null. */
+    val aiAnswer: String? = null
 )
 
 /**
@@ -39,17 +42,26 @@ data class VoiceResult(
 object VoiceActions {
 
     /**
-     * Para lo que no es una orden conocida. La capa de IA lo asigna (y responde
-     * la pregunta); si devuelve null (IA apagada), la frase se guarda como nota.
-     * Si la IA falla lanza AiException con un mensaje para el usuario.
+     * Para lo que no es una orden conocida. La capa de IA lo asigna (responde
+     * la pregunta o pide crear/marcar cosas); si devuelve null (IA apagada), la
+     * frase se guarda como nota. Si la IA falla lanza AiException con un
+     * mensaje para el usuario. El segundo parametro es la charla hasta ahora.
      */
     @Volatile
-    var askAi: (suspend (String) -> AiReply?)? = null
+    var askAi: (suspend (String, List<ChatMessage>) -> AiReply?)? = null
 
-    suspend fun run(text: String, now: LocalDateTime = LocalDateTime.now()): VoiceResult =
-        execute(VoiceCommands.parse(text, now), now)
+    /** [history] = lo hablado antes en la misma ventana (para preguntas de seguimiento). */
+    suspend fun run(
+        text: String,
+        now: LocalDateTime = LocalDateTime.now(),
+        history: List<ChatMessage> = emptyList()
+    ): VoiceResult = execute(VoiceCommands.parse(text, now), now, history)
 
-    suspend fun execute(command: Command, now: LocalDateTime = LocalDateTime.now()): VoiceResult =
+    suspend fun execute(
+        command: Command,
+        now: LocalDateTime = LocalDateTime.now(),
+        history: List<ChatMessage> = emptyList()
+    ): VoiceResult =
         withContext(Dispatchers.IO) {
             val repo = AppGraph.repo
             val today = now.toLocalDate()
@@ -79,28 +91,12 @@ object VoiceActions {
                 }
 
                 is Command.CheckHabit -> {
-                    val habits = repo.habits.all()
-                    val habit = VoiceCommands.matchHabit(command.habit, habits)
+                    val habit = VoiceCommands.matchHabit(command.habit, repo.habits.all())
                     if (habit == null) {
-                        unknown("${command.habit}")
+                        unknown(command.habit, now, history)
                     } else {
-                        val day = today.toEpochDay()
-                        val before = repo.habits.check(habit.id, day)?.count ?: 0
-                        val target = maxOf(1, habit.target)
-                        val after = if (command.amount == null) target else (before + command.amount).coerceAtMost(target)
-                        repo.setHabitCount(habit.id, day, after)
-                        val spoken = if (target > 1) {
-                            val unit = habit.unit.ifBlank { "times" }
-                            if (HabitStats.isDone(after, target)) "${habit.name}: $after of $target $unit. Goal reached, well done."
-                            else "${habit.name}: $after of $target $unit."
-                        } else {
-                            "Done. ${habit.name} is checked for today."
-                        }
-                        VoiceResult(
-                            spoken = listOf(spoken),
-                            detail = listOf(habit.emoji, habit.name).filter { it.isNotBlank() }.joinToString(" "),
-                            undo = { repo.setHabitCount(habit.id, day, before) }
-                        )
+                        val done = ActionRunner.checkHabit(habit, command.amount, today)
+                        VoiceResult(spoken = listOf(done.spoken), detail = done.detail, undo = done.undo)
                     }
                 }
 
@@ -113,26 +109,34 @@ object VoiceActions {
                     VoiceResult(spoken = listOf(DaySummary.habitsSentence(snapshot(), today)))
                 }
 
-                is Command.Unknown -> unknown(command.text)
+                is Command.Unknown -> unknown(command.text, now, history)
             }
         }
 
-    /** Pregunta a la IA; si no hay IA (o falla), guarda la frase como nota. */
-    private suspend fun unknown(text: String): VoiceResult {
+    /**
+     * Pregunta a la IA (que puede responder o crear/marcar cosas); si no hay
+     * IA (o falla), guarda la frase como nota.
+     */
+    private suspend fun unknown(text: String, now: LocalDateTime, history: List<ChatMessage>): VoiceResult {
         val ai = askAi
         var problem: String? = null
         if (ai != null) {
             try {
-                val reply = ai(text)
-                if (reply != null && reply.text.isNotBlank()) {
-                    val sentences = AiText.forSpeech(reply.text)
+                val reply = ai(text, history)
+                if (reply != null && (reply.text.isNotBlank() || reply.actions.isNotEmpty())) {
+                    val done = if (reply.actions.isEmpty()) null else ActionRunner.run(reply.actions, now)
+                    val answer = reply.text.ifBlank { done?.confirmations?.joinToString(" ").orEmpty() }
+                    val sentences = AiText.forSpeech(answer)
                     return VoiceResult(
-                        spoken = sentences.ifEmpty { listOf(reply.text.trim()) },
+                        spoken = sentences.ifEmpty { listOf(answer.trim()) },
+                        detail = done?.lines?.joinToString("\n")?.ifBlank { null },
+                        undo = done?.undo,
                         spanish = Language.isSpanish(
-                            reply.text,
+                            answer,
                             ifUnsure = Language.isSpanish(text, ifUnsure = AppGraph.settings.value.voiceLanguage != "en-US")
                         ),
-                        aiSource = reply.source
+                        aiSource = reply.source,
+                        aiAnswer = answer
                     )
                 }
             } catch (e: AiException) {

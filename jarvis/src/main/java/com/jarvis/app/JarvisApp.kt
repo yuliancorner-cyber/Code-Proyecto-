@@ -23,10 +23,10 @@ class JarvisApp : Application() {
         Notifications.ensureChannels(this)
         Shortcuts.install(this)
         CaptureWidget.Refresher.startIfPlaced(this)
-        // Lo que dices y no es una orden ("¿que deberia hacer primero?") lo
-        // responde la IA, si la activaste en Ajustes.
-        VoiceActions.askAi = { question ->
-            if (Assistant.isOn(AppGraph.settings.value)) Assistant.ask(question) else null
+        // Lo que dices y no es una orden ("¿que deberia hacer primero?",
+        // "necesito que me agendes…") lo resuelve la IA, si la activaste.
+        VoiceActions.askAi = { question, history ->
+            if (Assistant.isOn(AppGraph.settings.value)) Assistant.ask(question, history, spoken = true) else null
         }
 
         // Por si el sistema borro lo programado (p. ej. tras forzar el cierre).

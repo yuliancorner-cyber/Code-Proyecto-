@@ -59,6 +59,14 @@ class Speaker(context: Context, private val asAlarm: Boolean) {
     @Volatile
     private var configured = false
 
+    /**
+     * Se llama al empezar cada palabra (o cada frase, si el motor no avisa por
+     * palabras). Lo usa la pantalla de voz para que el orbe "hable". Puede
+     * llegar desde otro hilo.
+     */
+    @Volatile
+    var onWord: (() -> Unit)? = null
+
     // Si el motor pedido no esta disponible, Android usa solo el del sistema.
     private val tts: TextToSpeech = TextToSpeech(
         appContext,
@@ -94,17 +102,23 @@ class Speaker(context: Context, private val asAlarm: Boolean) {
         configure()
         applyStyle(style)
         try {
+            // Todas las frases a la cola de una vez: el motor prepara la
+            // siguiente mientras dice la actual, asi no hay pausas entre frases.
+            val queued = mutableListOf<Pair<String, CompletableDeferred<Unit>>>()
             for (sentence in sentences) {
                 if (sentence.isBlank()) continue
                 val id = UUID.randomUUID().toString()
                 val done = CompletableDeferred<Unit>()
                 pending[id] = done
-                val params = Bundle()
-                val result = tts.speak(sentence, TextToSpeech.QUEUE_ADD, params, id)
+                val result = tts.speak(sentence, TextToSpeech.QUEUE_ADD, Bundle(), id)
                 if (result != TextToSpeech.SUCCESS) {
                     pending.remove(id)
-                    return false
+                    if (queued.isEmpty()) return false
+                    break
                 }
+                queued += id to done
+            }
+            for ((id, done) in queued) {
                 // Tope por frase, por si el motor de voz deja de responder.
                 withTimeoutOrNull(SENTENCE_TIMEOUT_MS) { done.await() }
                 pending.remove(id)
@@ -204,7 +218,14 @@ class Speaker(context: Context, private val asAlarm: Boolean) {
         )
 
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) = Unit
+            override fun onStart(utteranceId: String?) {
+                onWord?.invoke()
+            }
+
+            override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
+                onWord?.invoke()
+            }
+
             override fun onDone(utteranceId: String?) = finish(utteranceId)
 
             @Deprecated("Deprecated in Java")
