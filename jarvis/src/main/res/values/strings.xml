@@ -12,6 +12,8 @@
     <string name="channel_checkins_desc">JARVIS asks about your habits during the day</string>
     <string name="channel_wake">Hey Jarvis</string>
     <string name="channel_wake_desc">Shown while JARVIS listens for “Hey Jarvis”</string>
+    <string name="channel_voice">Talk to JARVIS</string>
+    <string name="channel_voice_desc">Opens the voice screen over the lock screen when you say “Hey Jarvis”</string>
     <string name="widget_description">Your day at a glance, plus quick buttons to add a task, a note, or talk to JARVIS.</string>
     <string name="tile_capture">JARVIS capture</string>
     <string name="tile_voice">Talk to JARVIS</string>

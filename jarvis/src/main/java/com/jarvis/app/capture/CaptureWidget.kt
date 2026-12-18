@@ -65,8 +65,17 @@ class CaptureWidget : AppWidgetProvider() {
             if (ids.isEmpty()) return
             val snapshot = data ?: load()
             val views = views(context, snapshot, LocalDate.now())
-            AppWidgetManager.getInstance(context).updateAppWidget(ids, views)
+            // De a una actualizacion a la vez; y si el sistema falla, que no se cierre la app.
+            synchronized(lock) {
+                try {
+                    AppWidgetManager.getInstance(context).updateAppWidget(ids, views)
+                } catch (e: RuntimeException) {
+                    // Se vuelve a intentar con el proximo cambio.
+                }
+            }
         }
+
+        private val lock = Any()
 
         fun views(context: Context, data: AppData, today: LocalDate): RemoteViews {
             val progress = DaySummary.progress(data, today)

@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import com.jarvis.app.data.Settings
+import com.jarvis.app.logic.SpeechChunks
 import com.jarvis.app.logic.VoiceOption
 import com.jarvis.app.logic.VoicePicker
 import kotlinx.coroutines.CompletableDeferred
@@ -100,27 +101,26 @@ class Speaker(context: Context, private val asAlarm: Boolean) {
     private suspend fun speakInternal(sentences: List<String>, style: VoiceStyle): Boolean {
         if (!awaitReady()) return false
         configure()
-        applyStyle(style)
+        useStyle(style)
         try {
-            // Todas las frases a la cola de una vez: el motor prepara la
-            // siguiente mientras dice la actual, asi no hay pausas entre frases.
-            val queued = mutableListOf<Pair<String, CompletableDeferred<Unit>>>()
-            for (sentence in sentences) {
-                if (sentence.isBlank()) continue
+            // Todo en un solo texto (o en pocos bloques grandes): cada texto
+            // aparte hace que el motor corte y deje un silencio entre frases.
+            val queued = mutableListOf<Triple<String, String, CompletableDeferred<Unit>>>()
+            for (chunk in SpeechChunks.join(sentences, maxChunk())) {
                 val id = UUID.randomUUID().toString()
                 val done = CompletableDeferred<Unit>()
                 pending[id] = done
-                val result = tts.speak(sentence, TextToSpeech.QUEUE_ADD, Bundle(), id)
+                val result = tts.speak(chunk, TextToSpeech.QUEUE_ADD, Bundle(), id)
                 if (result != TextToSpeech.SUCCESS) {
                     pending.remove(id)
                     if (queued.isEmpty()) return false
                     break
                 }
-                queued += id to done
+                queued += Triple(id, chunk, done)
             }
-            for ((id, done) in queued) {
-                // Tope por frase, por si el motor de voz deja de responder.
-                withTimeoutOrNull(SENTENCE_TIMEOUT_MS) { done.await() }
+            for ((id, chunk, done) in queued) {
+                // Tope por bloque, por si el motor de voz deja de responder.
+                withTimeoutOrNull(SpeechChunks.timeoutMs(chunk)) { done.await() }
                 pending.remove(id)
             }
         } finally {
@@ -129,6 +129,34 @@ class Speaker(context: Context, private val asAlarm: Boolean) {
         }
         return true
     }
+
+    /**
+     * Deja el motor listo con la voz elegida mientras JARVIS piensa, para que
+     * empiece a hablar sin demora cuando llegue la respuesta.
+     */
+    suspend fun prepare(style: VoiceStyle) {
+        if (!awaitReady()) return
+        configure()
+        useStyle(style)
+    }
+
+    /** El estilo ya aplicado (cambiar de voz cuesta: solo se hace si cambia). */
+    @Volatile
+    private var applied: VoiceStyle? = null
+
+    private fun useStyle(style: VoiceStyle) {
+        if (style == applied) return
+        applyStyle(style)
+        applied = style
+    }
+
+    /** El tope de letras del motor por texto, con margen. */
+    private fun maxChunk(): Int =
+        try {
+            minOf(SpeechChunks.MAX_CHARS, TextToSpeech.getMaxSpeechInputLength() - 100)
+        } catch (e: Exception) {
+            SpeechChunks.MAX_CHARS
+        }.coerceAtLeast(200)
 
     /** Las voces en ingles disponibles, de mas a menos "grave masculina". */
     suspend fun englishVoices(): List<VoiceOption> {
@@ -252,8 +280,13 @@ class Speaker(context: Context, private val asAlarm: Boolean) {
         val isSpeaking: Boolean
             get() = speakingNow.get() > 0 || System.currentTimeMillis() - lastSpokeAt < 1_500
 
+        /** Solo para pruebas: olvida voces de otras pruebas que no terminaron. */
+        internal fun resetForTests() {
+            speakingNow.set(0)
+            lastSpokeAt = 0L
+        }
+
         private const val GOOGLE_TTS = "com.google.android.tts"
         private const val INIT_TIMEOUT_MS = 8_000L
-        private const val SENTENCE_TIMEOUT_MS = 60_000L
     }
 }

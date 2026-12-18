@@ -15,6 +15,7 @@ object Notifications {
     const val CHANNEL_REMINDERS = "reminders"
     const val CHANNEL_CHECKINS = "checkins"
     const val CHANNEL_WAKE = "wake"
+    const val CHANNEL_VOICE = "voice"
 
     /** Id fijo de la notificacion de la alarma (solo hay una a la vez). */
     const val ID_ALARM = 1
@@ -23,6 +24,8 @@ object Notifications {
     const val ID_WAKE = 4
     const val ID_WAKE_RESTART = 5
     const val ID_VOICE_REPLY = 6
+    const val ID_VOICE_WINDOW = 7
+    const val ID_WAKE_BLOCKED = 8
 
     /** Color de acento de las notificaciones (cian). */
     const val ACCENT = 0xFF00E5FF.toInt()
@@ -80,6 +83,20 @@ object Notifications {
             enableVibration(false)
         }
         manager.createNotificationChannel(wake)
+
+        // "Hey Jarvis" con el celular bloqueado: abre la ventana de voz encima
+        // del bloqueo (como la alarma). Sin sonido: ya suena el bip.
+        val voice = NotificationChannel(
+            CHANNEL_VOICE,
+            context.getString(R.string.channel_voice),
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = context.getString(R.string.channel_voice_desc)
+            setSound(null, null)
+            enableVibration(false)
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+        }
+        manager.createNotificationChannel(voice)
     }
 
     fun enabled(context: Context): Boolean =

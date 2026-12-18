@@ -69,6 +69,7 @@ import com.jarvis.app.capture.CaptureActivity
 import com.jarvis.app.capture.CaptureWidget
 import com.jarvis.app.capture.VoiceTileService
 import com.jarvis.app.voice.WakeWordService
+import com.jarvis.app.voice.XiaomiPermissions
 import com.jarvis.app.alarm.VoiceStyle
 import com.jarvis.app.data.AppData
 import com.jarvis.app.data.AppGraph
@@ -580,6 +581,10 @@ private fun WakeWordCard(settings: Settings, modifier: Modifier = Modifier) {
     }
     val running = remember(refresh, settings.wakeWordEnabled) { WakeWordService.isRunning }
     val overlay = remember(refresh) { WakeWordService.canShowWindow(context) }
+    val xiaomi = remember { XiaomiPermissions.isXiaomi() }
+    val xiaomiPopups = remember(refresh) { XiaomiPermissions.backgroundPopups(context) }
+    val xiaomiLock = remember(refresh) { XiaomiPermissions.lockScreen(context) }
+    val fullScreen = remember(refresh) { WakeWordService.canUseFullScreen(context) }
 
     fun enable() {
         AppGraph.settings.update { it.copy(wakeWordEnabled = true) }
@@ -621,15 +626,20 @@ private fun WakeWordCard(settings: Settings, modifier: Modifier = Modifier) {
                 options = listOf(0.7f, 0.5f, 0.3f).map { it to sensitivityLabel(it) },
                 onSelect = { t -> AppGraph.settings.update { it.copy(wakeWordThreshold = t) } }
             )
+            // Lo que necesita para que la pantalla de voz se abra al llamarlo.
+            Text(
+                "So the voice screen opens when you call it:",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary,
+                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp)
+            )
+            WakeCheck("Appear over other apps", overlay)
+            if (xiaomi) {
+                WakeCheck("Xiaomi: pop-up windows while in the background", xiaomiPopups)
+                WakeCheck("Xiaomi: show on Lock screen", xiaomiLock)
+            }
+            WakeCheck("Open over the lock screen", fullScreen)
             if (!overlay) {
-                Text(
-                    "Allow JARVIS to appear over other apps so its window opens when you call it. " +
-                        "Without it, JARVIS answers by voice only. On Xiaomi also allow " +
-                        "“Display pop-up windows while running in the background”.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Warning,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
-                )
                 OutlinedButton(
                     onClick = {
                         try {
@@ -644,6 +654,28 @@ private fun WakeWordCard(settings: Settings, modifier: Modifier = Modifier) {
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Allow over other apps") }
             }
+            if (xiaomi && (xiaomiPopups != true || xiaomiLock != true)) {
+                Text(
+                    "In the next screen open “Other permissions” and allow “Display pop-up windows while running " +
+                        "in the background” and “Show on Lock screen”. Without them HyperOS blocks the screen " +
+                        "silently: you hear the beep and nothing opens.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Warning,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                )
+                OutlinedButton(
+                    onClick = { open(context, XiaomiPermissions.settingsIntent(context)) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Open Xiaomi permissions") }
+            }
+            if (!fullScreen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                OutlinedButton(
+                    onClick = {
+                        open(context, Intent(AndroidSettings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, packageUri(context)))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Allow over the lock screen") }
+            }
             Text(
                 "While on, the microphone stays open (you'll see a notification and the mic indicator) " +
                     "and it uses some battery. After restarting the phone, open JARVIS once to turn it back on.",
@@ -653,6 +685,25 @@ private fun WakeWordCard(settings: Settings, modifier: Modifier = Modifier) {
             )
         }
     }
+}
+
+/** Una linea de la lista: ✓ listo, ✗ falta, ? no se puede saber (se ve en Ajustes de Xiaomi). */
+@Composable
+private fun WakeCheck(label: String, ok: Boolean?) {
+    Text(
+        when (ok) {
+            true -> "✓ $label"
+            false -> "✗ $label"
+            null -> "? $label (check it yourself)"
+        },
+        style = MaterialTheme.typography.bodyMedium,
+        color = when (ok) {
+            true -> Cyan
+            false -> Warning
+            null -> TextSecondary
+        },
+        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+    )
 }
 
 private fun sensitivityLabel(threshold: Float): String = when {

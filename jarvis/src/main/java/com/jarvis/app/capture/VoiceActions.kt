@@ -50,6 +50,15 @@ object VoiceActions {
     @Volatile
     var askAi: (suspend (String, List<ChatMessage>) -> AiReply?)? = null
 
+    /**
+     * ¿Respondera JARVIS en espanol? Las ordenes se confirman en ingles; lo
+     * demas lo responde la IA en el idioma en que hablaste. Sirve para dejar
+     * lista la voz mientras JARVIS piensa.
+     */
+    fun likelySpanishReply(text: String, now: LocalDateTime = LocalDateTime.now()): Boolean =
+        VoiceCommands.parse(text, now) is Command.Unknown &&
+            Language.isSpanish(text, ifUnsure = AppGraph.settings.value.voiceLanguage != "en-US")
+
     /** [history] = lo hablado antes en la misma ventana (para preguntas de seguimiento). */
     suspend fun run(
         text: String,

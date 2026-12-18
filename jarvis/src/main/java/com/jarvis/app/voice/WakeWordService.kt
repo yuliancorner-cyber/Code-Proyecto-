@@ -66,7 +66,13 @@ class WakeWordService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_PAUSE -> pauseFor(PAUSE_MS)
+            ACTION_PAUSE -> {
+                // La ventana de voz se abrio: ella usa el microfono.
+                main.removeCallbacksAndMessages(WINDOW_CHECK)
+                dictation?.destroy()
+                dictation = null
+                pauseFor(PAUSE_MS)
+            }
             ACTION_RESUME -> resume()
             ACTION_STOP -> {
                 stopEverything()
@@ -223,16 +229,107 @@ class WakeWordService : Service() {
     private fun onWake() {
         if (!running) return
         acknowledge()
-        val locked = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
-        if (!locked && canShowWindow(this)) {
-            try {
-                startActivity(CaptureActivity.intent(this, CaptureActivity.MODE_VOICE).putExtra(EXTRA_FROM_WAKE, true))
-                return
+        val wokeAt = System.currentTimeMillis()
+        val route = WakeRoute.choose(
+            locked = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true,
+            overlay = canShowWindow(this),
+            xiaomiPopups = XiaomiPermissions.backgroundPopups(this),
+            fullScreen = canUseFullScreen(this),
+            recentFailures = windowFailures
+        )
+        when (route) {
+            WakeRoute.WINDOW -> try {
+                startActivity(voiceIntent(this))
             } catch (e: Exception) {
-                // Android no dejo abrir la ventana: se responde solo con la voz.
+                windowFailed()
+                return
+            }
+            WakeRoute.OVER_LOCK_SCREEN -> if (!showOverLockScreen()) {
+                listenHeadless()
+                return
+            }
+            WakeRoute.VOICE_ONLY -> {
+                if (XiaomiPermissions.backgroundPopups(this) == false || windowFailures >= WakeRoute.MAX_FAILURES) showBlockedHint()
+                listenHeadless()
+                return
             }
         }
+        // Android (o Xiaomi) puede bloquear la ventana SIN avisar: si no
+        // aparece enseguida, JARVIS te escucha igual, solo con la voz.
+        val wait = if (route == WakeRoute.OVER_LOCK_SCREEN) LOCKED_CHECK_MS else WINDOW_CHECK_MS
+        main.postAtTime({
+            if (running && CaptureActivity.lastShownAt < wokeAt) windowFailed()
+        }, WINDOW_CHECK, android.os.SystemClock.uptimeMillis() + wait)
+    }
+
+    /** La ventana no se abrio: avisa como arreglarlo y escucha solo con la voz. */
+    private fun windowFailed() {
+        windowFailures++
+        NotificationManagerCompat.from(this).cancel(Notifications.ID_VOICE_WINDOW)
+        showBlockedHint()
+        // Un segundo bip: "no pude abrir la ventana, pero te escucho".
+        acknowledge()
         listenHeadless()
+    }
+
+    /** Notificacion de pantalla completa: con el celular bloqueado abre la ventana encima. */
+    private fun showOverLockScreen(): Boolean {
+        if (!Notifications.enabled(this)) return false
+        val screen = PendingIntent.getActivity(
+            this, 41, voiceIntent(this),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val n = NotificationCompat.Builder(this, Notifications.CHANNEL_VOICE)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(Notifications.ACCENT)
+            .setContentTitle("JARVIS is listening")
+            .setContentText("Say your command.")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setSilent(true)
+            .setAutoCancel(true)
+            .setTimeoutAfter(30_000)
+            .setContentIntent(screen)
+            .setFullScreenIntent(screen, true)
+            .build()
+        return try {
+            NotificationManagerCompat.from(this).notify(Notifications.ID_VOICE_WINDOW, n)
+            true
+        } catch (e: SecurityException) {
+            false
+        }
+    }
+
+    /** "JARVIS no pudo abrir su ventana": como mucho una vez cada 6 horas. */
+    private fun showBlockedHint() {
+        val now = System.currentTimeMillis()
+        if (now - lastBlockedHintAt < 6 * 60 * 60_000L || !Notifications.enabled(this)) return
+        lastBlockedHintAt = now
+        val fix = PendingIntent.getActivity(
+            this, 42, XiaomiPermissions.settingsIntent(this),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val text = if (XiaomiPermissions.isXiaomi()) {
+            "Xiaomi blocked it. Tap › Other permissions › allow “Display pop-up windows while running in the background” " +
+                "and “Show on Lock screen”. Until then JARVIS answers by voice."
+        } else {
+            "Tap › allow JARVIS to appear over other apps. Until then JARVIS answers by voice."
+        }
+        val n = NotificationCompat.Builder(this, Notifications.CHANNEL_REMINDERS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(Notifications.ACCENT)
+            .setContentTitle("JARVIS couldn't open its voice screen")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setSilent(true)
+            .setAutoCancel(true)
+            .setContentIntent(fix)
+            .build()
+        try {
+            NotificationManagerCompat.from(this).notify(Notifications.ID_WAKE_BLOCKED, n)
+        } catch (e: SecurityException) {
+            // Sin permiso de notificaciones.
+        }
     }
 
     /** Un "bip" corto para avisar que JARVIS te escucha. */
@@ -269,6 +366,7 @@ class WakeWordService : Service() {
             }
         )
         dictation = d
+        showStatus("Listening… say your command.")
         d.start(AppGraph.settings.value.voiceLanguage)
     }
 
@@ -333,6 +431,28 @@ class WakeWordService : Service() {
         const val ACTION_RESUME = "com.jarvis.app.action.WAKE_RESUME"
         const val EXTRA_FROM_WAKE = "fromWake"
 
+        /** Cuanto se espera a que aparezca la ventana antes de seguir solo con la voz. */
+        private const val WINDOW_CHECK_MS = 1_500L
+        private const val LOCKED_CHECK_MS = 2_500L
+        private val WINDOW_CHECK = Any()
+
+        /** Veces seguidas que la ventana no se abrio (se reinicia al abrir la app). */
+        @Volatile
+        var windowFailures = 0
+
+        /** Para no repetir el aviso de "no pude abrir la ventana" (internal: pruebas). */
+        @Volatile
+        internal var lastBlockedHintAt = 0L
+
+        /** La ventana de voz, abierta por "Hey Jarvis". */
+        fun voiceIntent(context: Context): Intent =
+            CaptureActivity.intent(context, CaptureActivity.MODE_VOICE).putExtra(EXTRA_FROM_WAKE, true)
+
+        /** ¿Puede abrir una ventana encima del bloqueo (Android 14+ lo pide aparte)? */
+        fun canUseFullScreen(context: Context): Boolean =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+                context.getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent()
+
         /** Tras una deteccion no se vuelve a activar en este tiempo. */
         private const val COOLDOWN_MS = 3_000L
 
@@ -371,6 +491,8 @@ class WakeWordService : Service() {
 
         /** Al abrir la app: si esta activado y no escucha, que escuche. */
         fun ensure(context: Context) {
+            // Quizas arreglaste los permisos: se vuelve a intentar abrir la ventana.
+            windowFailures = 0
             if (!isRunning) start(context)
         }
 

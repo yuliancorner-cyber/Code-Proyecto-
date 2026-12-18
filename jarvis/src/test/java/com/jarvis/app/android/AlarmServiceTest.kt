@@ -118,8 +118,11 @@ class AlarmServiceTest {
         assertNull("the voice must wait for the tone first", ShadowTextToSpeech.getLastTextToSpeechInstance())
         mainLooper.idleFor(Duration.ofSeconds(6))
         val voice = readyVoice()
-        pump("the whole briefing to be spoken") { voice.spokenTextList.size >= briefing.all.size }
-        assertEquals(briefing.all, voice.spokenTextList.take(briefing.all.size))
+        // Todo el resumen va en un solo texto (sin silencios entre frases).
+        val spoken = com.jarvis.app.logic.SpeechChunks.join(briefing.all)
+        assertEquals(1, spoken.size)
+        pump("the whole briefing to be spoken") { voice.spokenTextList.size >= spoken.size }
+        assertEquals(spoken, voice.spokenTextList.take(spoken.size))
         assertEquals("en-gb-x-rjs-local", voice.currentVoice?.name)
         pump("speaking to end") { !AlarmState.value.speaking }
         assertEquals(AlarmPhase.RINGING, AlarmState.value.phase) // sigue sonando hasta que la apaguen
@@ -128,7 +131,7 @@ class AlarmServiceTest {
         AlarmService.dismiss(context)
         deliver(controller, 2)
         assertEquals(AlarmPhase.BRIEFING, AlarmState.value.phase)
-        pump("the briefing to be repeated") { voice.spokenTextList.size >= briefing.all.size * 2 }
+        pump("the briefing to be repeated") { voice.spokenTextList.size >= spoken.size * 2 }
         pump("the service to finish") { shadowOf(service).isStoppedBySelf }
         // La pantalla se queda en el resumen (para leerlo) hasta "Start my day".
         assertEquals(AlarmPhase.BRIEFING, AlarmState.value.phase)

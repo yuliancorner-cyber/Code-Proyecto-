@@ -73,6 +73,11 @@ class WakeWordServiceTest {
         AppGraph.settings.update { it.copy(setupDone = true, wakeWordEnabled = true) }
         shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
         WakeWordService.scorerFactory = { scorer }
+        WakeWordService.windowFailures = 0
+        WakeWordService.lastBlockedHintAt = 0
+        CaptureActivity.lastShownAt = 0
+        com.jarvis.app.alarm.Speaker.resetForTests()
+        shadowOf(context.getSystemService(android.app.KeyguardManager::class.java)).setKeyguardLocked(false)
         // El microfono simulado "escucha" el clip real y despues silencio.
         val clip = WakeWordDetectorTest.readWav("hey_jarvis_ryan")
         var position = 0
@@ -136,6 +141,80 @@ class WakeWordServiceTest {
         assertTrue("it listened to the microphone", scorer.chunks > 10)
     }
 
+    private fun addRecognizer() {
+        val service = ComponentName("com.google.android.tts", "com.google.android.speech.RecognitionService")
+        shadowOf(context.packageManager).addServiceIfNotPresent(service)
+        shadowOf(context.packageManager).addIntentFilterForService(service, IntentFilter(RecognitionService.SERVICE_INTERFACE))
+    }
+
+    private fun notifications() = shadowOf(context.getSystemService(NotificationManager::class.java))
+
+    private fun waitForVoiceWindow() = waitFor("the voice window to be started") {
+        val started = shadowOf(app).nextStartedActivity
+        started != null && started.component?.className == CaptureActivity::class.java.name
+    }
+
+    @Test
+    fun `if the phone blocks the window, it still listens by voice and says how to fix it`() {
+        ShadowSettings.setCanDrawOverlays(true)
+        addRecognizer()
+        start()
+        waitForVoiceWindow()
+        // La ventana nunca llega a mostrarse (asi lo bloquea HyperOS, sin avisar).
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
+        waitFor("JARVIS to listen by voice") { ShadowSpeechRecognizer.getLatestSpeechRecognizer() != null }
+        assertEquals(1, WakeWordService.windowFailures)
+        val hint = notifications().getNotification(Notifications.ID_WAKE_BLOCKED)
+        assertEquals("JARVIS couldn't open its voice screen", hint.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertEquals(
+            "Listening… say your command.",
+            notifications().getNotification(Notifications.ID_VOICE_REPLY).extras.getCharSequence(Notification.EXTRA_TEXT).toString()
+        )
+    }
+
+    @Test
+    fun `when the window opens in time there is no fallback`() {
+        ShadowSettings.setCanDrawOverlays(true)
+        start()
+        waitForVoiceWindow()
+        CaptureActivity.lastShownAt = System.currentTimeMillis() + 1_000
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+        assertEquals(0, WakeWordService.windowFailures)
+        assertEquals(null, notifications().getNotification(Notifications.ID_WAKE_BLOCKED))
+    }
+
+    @Test
+    @Config(sdk = [33])
+    fun `with the phone locked it opens the voice screen over the lock screen`() {
+        shadowOf(context.getSystemService(android.app.KeyguardManager::class.java)).setKeyguardLocked(true)
+        start()
+        waitFor("the full-screen notification") { notifications().getNotification(Notifications.ID_VOICE_WINDOW) != null }
+        val n = notifications().getNotification(Notifications.ID_VOICE_WINDOW)
+        assertEquals(Notifications.CHANNEL_VOICE, n.channelId)
+        val opens = shadowOf(n.fullScreenIntent).savedIntent
+        assertEquals(CaptureActivity::class.java.name, opens.component?.className)
+        assertEquals(CaptureActivity.MODE_VOICE, opens.getStringExtra(CaptureActivity.EXTRA_MODE))
+        assertTrue(opens.getBooleanExtra(WakeWordService.EXTRA_FROM_WAKE, false))
+    }
+
+    @Test
+    fun `on Xiaomi without the pop-up permission it answers by voice right away`() {
+        org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build::class.java, "MANUFACTURER", "Xiaomi")
+        try {
+            ShadowSettings.setCanDrawOverlays(true)
+            addRecognizer()
+            shadowOf(context.getSystemService(android.app.AppOpsManager::class.java))
+                .setMode(10021, android.os.Process.myUid(), context.packageName, android.app.AppOpsManager.MODE_IGNORED)
+            assertEquals(false, com.jarvis.app.voice.XiaomiPermissions.backgroundPopups(context))
+            start()
+            waitFor("JARVIS to listen by voice") { ShadowSpeechRecognizer.getLatestSpeechRecognizer() != null }
+            assertEquals(null, shadowOf(app).nextStartedActivity) // ni lo intenta: perderia tu orden
+            assertNotNull(notifications().getNotification(Notifications.ID_WAKE_BLOCKED))
+        } finally {
+            org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build::class.java, "MANUFACTURER", "robolectric")
+        }
+    }
+
     @Test
     fun `without permission to show a window it answers by voice`() {
         ShadowSettings.setCanDrawOverlays(false)
@@ -153,7 +232,10 @@ class WakeWordServiceTest {
         assertEquals("Llamar a mamá", runBlocking { AppGraph.repo.tasks.all().single().title })
 
         val notifications = shadowOf(context.getSystemService(NotificationManager::class.java))
-        waitFor("the spoken reply to be shown") { notifications.getNotification(Notifications.ID_VOICE_REPLY) != null }
+        waitFor("the spoken reply to be shown") {
+            notifications.getNotification(Notifications.ID_VOICE_REPLY)?.extras?.getCharSequence(Notification.EXTRA_TEXT)
+                ?.startsWith("Done") == true
+        }
         val reply = notifications.getNotification(Notifications.ID_VOICE_REPLY)
         assertTrue(reply.extras.getCharSequence(Notification.EXTRA_TEXT).toString().startsWith("Done. I added the task."))
     }

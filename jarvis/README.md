@@ -9,7 +9,7 @@ La app está **en inglés**, con tema negro AMOLED y acento cian.
 - **Internet:** para el clima (Open-Meteo, sin clave y sin GPS), para descargar un
   modelo de IA si lo pides, y para la IA en la nube **solo si la activas**. Todo lo
   demás vive en el celular.
-- **Versión actual:** 0.7.0
+- **Versión actual:** 0.7.1
 
 ## Qué hace
 
@@ -112,7 +112,10 @@ completa negra con un **orbe animado** (diseño propio):
 - **Toca el orbe** para dejar de escuchar, callar a JARVIS o volver a hablar.
 - Si JARVIS te hace una pregunta, **vuelve a escuchar solo** y recuerda la conversación.
   Si no respondes, se cierra.
-- Las respuestas habladas son cortas (1 a 3 frases) y suenan seguidas, sin pausas.
+- Las respuestas habladas son cortas (1 a 3 frases) y se dicen **en un solo bloque**
+  (v0.7.1): el motor de voz de Android deja un silencio entre cada texto que recibe,
+  así que JARVIS le pasa todo junto y solo quedan las pausas naturales de puntos y
+  comas. Mientras piensa, deja la voz preparada para empezar sin demora.
 - La pantalla no se apaga mientras hablas.
 
 ## "Hey Jarvis" (v0.5)
@@ -125,9 +128,20 @@ esperas el pitido y das la orden: *"agrega a tareas…"*, *"anota que…"*.
   **"Oye Jarvis" todavía no se reconoce**: hay que decir "Hey Jarvis".
 - Lo que dices **después** del pitido lo transcribe el reconocimiento de voz de Google.
 - **Sensitivity:** *High* te oye desde más lejos pero se activa más por error; *Low* al revés.
-- **Allow over other apps:** para que la ventana de JARVIS se abra sobre lo que
-  estés usando. Sin ese permiso JARVIS responde solo con la voz. En Xiaomi permite
-  también *"Mostrar ventanas emergentes mientras se ejecuta en segundo plano"*.
+- **Que se abra la pantalla de voz (v0.7.1).** En *Settings › Hey Jarvis* hay una
+  lista con ✓ / ✗ de lo que necesita:
+  - **Appear over other apps** (Android): botón *Allow over other apps*.
+  - **Xiaomi: pop-up windows while in the background** y **Xiaomi: show on Lock screen**:
+    botón *Open Xiaomi permissions* › *Other permissions* › permitir
+    *"Display pop-up windows while running in the background"* y *"Show on Lock screen"*.
+    **Sin ellos HyperOS bloquea la ventana en silencio: suena el bip y no se abre nada.**
+  - **Open over the lock screen** (Android 14+): botón *Allow over the lock screen*.
+- **Con el celular bloqueado**, la pantalla de voz se abre encima del bloqueo (como la
+  alarma) y enciende la pantalla.
+- **Si la ventana no aparece** en 1,5 segundos (o se sabe que Xiaomi la bloquea),
+  suena un **segundo bip** y JARVIS te escucha igual, solo con la voz: responde
+  hablando y en una notificación. Te avisa una vez cómo arreglarlo. Tras 2 fallos
+  seguidos ya no intenta abrirla hasta que abras la app.
 - Mientras está encendido, el micrófono queda abierto (verás una notificación y el
   indicador del micrófono) y gasta algo de batería. **Tras reiniciar el celular,
   abre JARVIS una vez** para que vuelva a escuchar (Android no deja abrir el
@@ -278,18 +292,18 @@ JARVIS usa el motor de texto a voz del celular. Para que suene bien:
 elijas (Drive, Descargas…). **Import** reemplaza TODO lo que haya por el contenido
 del archivo. No hay sincronización en la nube: haz una copia de vez en cuando.
 
-## Pruebas automáticas (250)
+## Pruebas automáticas (262)
 
 Corren en el PC, sin celular. En Android Studio: panel izquierdo ›
 `jarvis/kotlin+java/com.jarvis.app (test)` › clic derecho › **Run 'Tests in…'**.
 
 | Carpeta | Qué prueba |
 |---|---|
-| `logic/` (151) | Próxima alarma, repeticiones, intenciones, rachas y porcentajes, listas de tareas, proyectos, el texto del resumen, lectura del clima, elección de voz, check-ins, órdenes de voz (español e inglés, frases naturales y repetidas), lo que se le pasa a la IA, copia de seguridad |
-| `android/` (71) | Con un Android simulado (Robolectric): base de datos y acciones, lo que queda programado en AlarmManager, la alarma de principio a fin, los check-ins, la captura rápida y la pantalla de voz, "Hey Jarvis", el chat con la IA (con servidores falsos): acciones con Undo y respaldo entre modelos y servicios, la actualización de la base de datos sin perder datos, y un recorrido por las pantallas |
+| `logic/` (156) | Próxima alarma, repeticiones, intenciones, rachas y porcentajes, listas de tareas, proyectos, el texto del resumen, lectura del clima, elección de voz, voz sin silencios entre frases, check-ins, órdenes de voz (español e inglés, frases naturales y repetidas), lo que se le pasa a la IA, copia de seguridad |
+| `android/` (75) | Con un Android simulado (Robolectric): base de datos y acciones, lo que queda programado en AlarmManager, la alarma de principio a fin, los check-ins, la captura rápida y la pantalla de voz, "Hey Jarvis" (ventana, bloqueo, Xiaomi y respaldo por voz), el chat con la IA (con servidores falsos): acciones con Undo y respaldo entre modelos y servicios, la actualización de la base de datos sin perder datos, y un recorrido por las pantallas |
 | `ai/` (18) | Elegir modelo y respaldos, leer las acciones de la IA, limpiar las respuestas, errores de la nube (clave mala, límite gratis, sin internet) |
 | `capture/` (6) | Las cuentas del orbe animado (volumen, pulsos de cada palabra, ondas) |
-| `voice/` (4) | El detector de "Hey Jarvis" con audio real |
+| `voice/` (7) | El detector de "Hey Jarvis" con audio real, y cómo se muestra JARVIS según los permisos |
 
 La prueba de la IA del celular con un modelo de verdad se salta salvo que la pidas
 (necesita Java 25 y un archivo `.litertlm`):
@@ -331,7 +345,7 @@ jarvis/src/main/java/com/jarvis/app/
     AlarmScheduler.kt               Programa la alarma en AlarmManager
     AlarmService.kt                 La hace sonar y hablar (servicio en primer plano)
     AlarmActivity.kt                Pantalla sobre el bloqueo
-    Speaker.kt                      Texto a voz
+    Speaker.kt                      Texto a voz (todo en un bloque: ver logic/SpeechChunks.kt)
     BriefingLoader.kt               Junta clima + rutina + tareas + hábitos de hoy
     AlarmReceiver.kt, BootReceiver.kt, AlarmState.kt
   reminders/                      Recordatorios de tareas y hábitos (notificaciones)
@@ -343,7 +357,8 @@ jarvis/src/main/java/com/jarvis/app/
     CaptureWidget.kt, CaptureTiles.kt, Shortcuts.kt, Dictation.kt
   voice/                          "Hey Jarvis"
     WakeWordDetector.kt             Los 3 modelos ONNX que reconocen la frase
-    WakeWordService.kt              Escucha en segundo plano y abre la captura
+    WakeWordService.kt              Escucha en segundo plano y abre la pantalla de voz
+    WakeRoute.kt                    Ventana, encima del bloqueo o solo voz; permisos de Xiaomi
   ai/                             IA gratis
     Assistant.kt                    Decide celular o nube y arma la pregunta
     LocalAi.kt, ModelFiles.kt       Modelo en el celular (LiteRT-LM): cargar, descargar, importar

@@ -20,8 +20,8 @@ android {
         targetSdk = 35
 
         // versionCode DEBE subir en cada APK que instales encima de otro.
-        versionCode = 8
-        versionName = "0.7.0"
+        versionCode = 9
+        versionName = "0.7.1"
 
         manifestPlaceholders["appName"] = "JARVIS"
 

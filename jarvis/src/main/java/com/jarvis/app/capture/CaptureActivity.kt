@@ -4,7 +4,9 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -69,6 +71,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jarvis.app.ai.ChatMessage
@@ -79,6 +82,7 @@ import com.jarvis.app.data.Task
 import com.jarvis.app.logic.DateParser
 import com.jarvis.app.logic.Formats
 import com.jarvis.app.logic.VoiceCommands
+import com.jarvis.app.reminders.Notifications
 import com.jarvis.app.ui.theme.Black
 import com.jarvis.app.ui.theme.Cyan
 import com.jarvis.app.ui.theme.CyanContainer
@@ -117,6 +121,18 @@ class CaptureActivity : ComponentActivity() {
         // La ventana puede usar el microfono: "Hey Jarvis" lo suelta mientras tanto.
         com.jarvis.app.voice.WakeWordService.pause(this)
 
+        // Llamado con "Hey Jarvis" y el celular bloqueado: se muestra encima
+        // del bloqueo y enciende la pantalla (como la alarma).
+        if (intent.getBooleanExtra(com.jarvis.app.voice.WakeWordService.EXTRA_FROM_WAKE, false)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                setShowWhenLocked(true)
+                setTurnScreenOn(true)
+            } else {
+                @Suppress("DEPRECATION")
+                window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+            }
+        }
+
         val shared = sharedText(intent)
         val mode = when {
             shared != null -> MODE_NOTE
@@ -132,6 +148,14 @@ class CaptureActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // "Hey Jarvis" comprueba con esto que la ventana si se abrio.
+        lastShownAt = System.currentTimeMillis()
+        com.jarvis.app.voice.WakeWordService.windowFailures = 0
+        NotificationManagerCompat.from(this).cancel(Notifications.ID_VOICE_WINDOW)
     }
 
     override fun onDestroy() {
@@ -152,6 +176,10 @@ class CaptureActivity : ComponentActivity() {
         const val MODE_TASK = "task"
         const val MODE_NOTE = "note"
         const val MODE_VOICE = "voice"
+
+        /** Cuando se mostro la ventana por ultima vez (ms). */
+        @Volatile
+        var lastShownAt = 0L
 
         fun intent(context: Context, mode: String): Intent =
             Intent(context, CaptureActivity::class.java)
@@ -380,6 +408,8 @@ private fun VoiceScreen(onClose: () -> Unit, onType: () -> Unit) {
                 heard = text
                 phase = VoicePhase.WORKING
                 job = scope.launch {
+                    // Mientras piensa, la voz se deja lista para hablar sin demora.
+                    launch { speaker.prepare(VoiceStyle.from(AppGraph.settings.value, VoiceActions.likelySpanishReply(text))) }
                     val r = VoiceActions.run(text, history = history.toList())
                     result = r
                     r.aiAnswer?.let { answer ->
