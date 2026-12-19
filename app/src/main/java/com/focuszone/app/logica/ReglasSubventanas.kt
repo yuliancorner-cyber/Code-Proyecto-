@@ -16,6 +16,14 @@ enum class Subventana {
     INSTAGRAM_REELS,
 
     /**
+     * El inicio ("feed") de Instagram: la pestaña de la casita, con las
+     * publicaciones. Como Instagram siempre se abre ahi, no te saca de la
+     * app: una cortina tapa el inicio y te lleva a los chats. Lo demas
+     * (buscar, perfiles, notificaciones) sigue libre.
+     */
+    INSTAGRAM_FEED,
+
+    /**
      * Instagram solo para chatear: todo lo que no sean los mensajes directos
      * (inicio, Reels, Historias, buscar, perfiles...) te devuelve a los chats.
      */
@@ -70,6 +78,12 @@ object ReglasSubventanas {
     private val IDS_REELS = listOf("clips_viewer")
     private val SELECCION_REELS = listOf("clips_tab", "reels")
 
+    // Inicio (feed): la pestaña de la casita seleccionada ("feed_tab", o su
+    // etiqueta "Inicio"/"Home"), o la fila de historias de arriba
+    // ("reels_tray"), que solo sale en el inicio.
+    private val SELECCION_FEED = listOf("feed_tab", "inicio", "home")
+    private val IDS_FEED = listOf("reels_tray")
+
     // Mensajes directos: Instagram los llama "direct". Ojo: el boton de
     // mensajes de la barra de arriba del inicio ("action_bar_inbox_button")
     // NO cuenta como estar en los chats; por eso las pistas son concretas.
@@ -90,7 +104,10 @@ object ReglasSubventanas {
     fun de(paquete: String): Set<Subventana> = when {
         paquete in PAQUETES_WHATSAPP -> setOf(Subventana.WHATSAPP_NOVEDADES)
         paquete == PAQUETE_INSTAGRAM ->
-            setOf(Subventana.INSTAGRAM_HISTORIAS, Subventana.INSTAGRAM_REELS, Subventana.INSTAGRAM_SOLO_CHATS)
+            setOf(
+                Subventana.INSTAGRAM_HISTORIAS, Subventana.INSTAGRAM_REELS,
+                Subventana.INSTAGRAM_FEED, Subventana.INSTAGRAM_SOLO_CHATS
+            )
         else -> emptySet()
     }
 
@@ -118,6 +135,20 @@ object ReglasSubventanas {
             seleccionados.any { sel -> SELECCION_CHATS.any { sel.startsWith(it) } }
     }
 
+    /**
+     * true si estas en el inicio (feed) de Instagram. La bandeja de mensajes
+     * y los reels o historias a pantalla completa NO cuentan como inicio
+     * (aunque la casita siga marcada debajo).
+     */
+    fun enFeedDeInstagram(vista: VistaApp): Boolean {
+        if (vista.paquete != PAQUETE_INSTAGRAM) return false
+        if (enVisorDeInstagram(vista) || enChatsDeInstagram(vista)) return false
+        val ids = vista.ids.map { it.lowercase() }
+        val seleccionados = vista.seleccionados.map { it.trim().lowercase() }
+        return seleccionados.any { sel -> SELECCION_FEED.any { sel.startsWith(it) } } ||
+            ids.any { id -> IDS_FEED.any { it in id } }
+    }
+
     private fun coincide(seccion: Subventana, vista: VistaApp): Boolean {
         val clase = vista.clase?.lowercase().orEmpty()
         val ids = vista.ids.map { it.lowercase() }
@@ -135,6 +166,8 @@ object ReglasSubventanas {
             Subventana.INSTAGRAM_REELS ->
                 ids.any { id -> IDS_REELS.any { it in id } } ||
                     seleccionados.any { it in SELECCION_REELS }
+
+            Subventana.INSTAGRAM_FEED -> enFeedDeInstagram(vista)
 
             Subventana.INSTAGRAM_SOLO_CHATS -> !enChatsDeInstagram(vista)
         }

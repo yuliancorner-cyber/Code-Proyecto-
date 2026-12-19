@@ -12,7 +12,7 @@ pierdes la recompensa. Al completar la sesión ganas créditos de "tiempo de pan
 
 ---
 
-## Estado actual: versión 1.5.2 (modo dormir)
+## Estado actual: versión 1.6.0 (bloqueo del inicio de Instagram)
 
 Se puede usar a diario: eliges una meta, dejas el celular boca abajo, corre el
 cronómetro, y si lo levantas antes de tiempo te avisa y pierdes la recompensa.
@@ -23,7 +23,8 @@ un rato gastando el saldo que ganaste ese día.
 Desde la v1.1 también se pueden bloquear **secciones** sin bloquear la app
 entera: la pestaña **Novedades de WhatsApp** (estados y canales) y las
 **Historias** y **Reels de Instagram**. Desde la v1.2, además, **Instagram: solo
-chats**. Ver *"Bloqueo de secciones"* más abajo.
+chats**, y desde la v1.6 el **Inicio de Instagram** (el feed). Ver *"Bloqueo
+de secciones"* más abajo.
 
 Desde la v1.4 el bloqueo de apps y secciones puede depender de un **horario**
 y/o un **lugar** (p. ej. "lunes a viernes de 8 a 12 en la biblioteca"). Ver
@@ -268,6 +269,16 @@ Cómo probarlo: marca *Instagram: solo chats*, abre Instagram → debe abrir dir
 en los mensajes. Entra a un chat y escribe: no pasa nada. Toca Inicio o Reels →
 vuelves a los mensajes.
 
+**Inicio de Instagram (v1.6).** Bloquea solo la pestaña de la casita (las
+publicaciones del feed). Como Instagram siempre se abre ahí, no te saca de la
+app: la misma cortina de "solo chats" tapa el inicio y te lleva a tus mensajes.
+Buscar, perfiles y notificaciones siguen libres; Reels e Historias dependen de
+sus propias casillas. Se desbloquea con saldo como las demás secciones.
+
+Cómo probarlo: marca *Inicio de Instagram* y abre Instagram → la cortina
+"Inicio de Instagram bloqueado" aparece y te lleva a los mensajes. Toca la
+lupa o tu perfil → libre. Toca la casita → cortina otra vez.
+
 **Si alguna sección no se bloquea:** WhatsApp e Instagram cambian por dentro con
 sus actualizaciones. Abre esa sección, vuelve a FocusZone › ⚙ › **Diagnóstico de
 secciones › Ver diagnóstico** y haz una captura: muestra lo que FocusZone vio
@@ -418,9 +429,9 @@ Sin esto, HyperOS puede cortar la sesión o apagar el servicio de bloqueo.
 
 ### Pruebas automáticas
 
-La lógica de sesión, saldo, estadísticas y secciones tiene 121 pruebas que corren en el PC sin celular. En Android
+La lógica de sesión, saldo, estadísticas y secciones tiene 126 pruebas que corren en el PC sin celular. En Android
 Studio: panel izquierdo › `app/java/com.focuszone.app (test)/logica` › clic
-derecho sobre la carpeta › **Run 'Tests in logica'**. Deben salir 121 en verde.
+derecho sobre la carpeta › **Run 'Tests in logica'**. Deben salir 126 en verde.
 
 ### Si la detección es demasiado sensible (o poco)
 
@@ -447,7 +458,7 @@ app/src/main/java/com/focuszone/app/
     Estadisticas.kt            Racha, % de éxito, minutos por día e historial
     ReglasClave.kt             PIN: validar, hash PBKDF2 y esperas tras fallos
     ReglasGuardian.kt          Cuándo considerar caído el bloqueo y cuándo avisar
-    ReglasSubventanas.kt       Reconoce Novedades (WhatsApp), Historias, Reels y chats (Instagram)
+    ReglasSubventanas.kt       Reconoce Novedades (WhatsApp), Historias, Reels, inicio y chats (Instagram)
     MotorSoloChats.kt          "Solo chats": cuándo tapar Instagram y cómo volver a los chats
     ReglasAjustes.kt           Qué pantallas de Ajustes se permiten con la protección
     ReglasDns.kt               Cuándo devolver el DNS privado al filtro fijado
@@ -468,7 +479,7 @@ app/src/main/java/com/focuszone/app/
     SolicitudDesbloqueo.kt     "Intentaste abrir X": aviso del servicio a la pantalla
     ClaveAcceso.kt             Guarda y comprueba el PIN de ⚙ (con esperas tras fallos)
     AppsBloqueadas.kt          Tu lista de apps distractoras (guardada en el celular)
-    SeccionesBloqueadas.kt     Secciones marcadas (Novedades, Historias, Reels)
+    SeccionesBloqueadas.kt     Secciones marcadas (Novedades, Historias, Reels, inicio)
     Diagnostico.kt             Lo último que el servicio vio en WhatsApp/Instagram
     CortinaSoloChats.kt        Pantalla que tapa Instagram fuera de los chats
     ProteccionTelefono.kt      Protección de Ajustes: activa, pausa, pase de 3 min

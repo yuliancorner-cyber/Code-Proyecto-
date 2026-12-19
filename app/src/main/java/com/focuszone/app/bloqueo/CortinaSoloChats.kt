@@ -15,8 +15,8 @@ import com.focuszone.app.R
 
 /**
  * La "cortina": una pantalla de FocusZone que tapa Instagram cuando sales de
- * los chats con "solo chats" activo. Asi no ves nada (inicio, reels...)
- * mientras FocusZone te lleva de vuelta a los mensajes.
+ * los chats con "solo chats" activo, o cuando entras al inicio (feed) si lo
+ * bloqueaste. Asi no ves nada mientras FocusZone te lleva a los mensajes.
  *
  * Es una ventana especial de los servicios de accesibilidad
  * (TYPE_ACCESSIBILITY_OVERLAY): queda encima de todo y no necesita ningun
@@ -39,12 +39,20 @@ class CortinaSoloChats(
     private val ventanas = servicio.getSystemService(WindowManager::class.java)
     private var vista: View? = null
 
+    /** Para que texto se creo la vista que se esta mostrando. */
+    private var vistaSoloChats = true
+
     val visible: Boolean get() = vista != null
 
-    /** Muestra la cortina. false si Android no la dejo poner (raro). */
-    fun mostrar(): Boolean {
-        if (vista != null) return true
-        val nueva = crearVista()
+    /**
+     * Muestra la cortina. [soloChats] elige el texto ("solo chats" o "inicio
+     * bloqueado"). false si Android no la dejo poner (raro).
+     */
+    fun mostrar(soloChats: Boolean = true): Boolean {
+        if (vista != null && vistaSoloChats == soloChats) return true
+        // Puesta con el otro texto: se cambia por la nueva.
+        ocultar()
+        val nueva = crearVista(soloChats)
         val parametros = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -58,6 +66,7 @@ class CortinaSoloChats(
         return try {
             ventanas.addView(nueva, parametros)
             vista = nueva
+            vistaSoloChats = soloChats
             true
         } catch (e: Exception) {
             Log.e(TAG, "No se pudo mostrar la cortina", e)
@@ -75,7 +84,7 @@ class CortinaSoloChats(
         }
     }
 
-    private fun crearVista(): View {
+    private fun crearVista(soloChats: Boolean): View {
         val contexto = servicio
         fun dp(valor: Int): Int = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP, valor.toFloat(), contexto.resources.displayMetrics
@@ -107,8 +116,8 @@ class CortinaSoloChats(
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(12) }
 
-            addView(texto(R.string.solo_chats_aviso, 24f, TEXTO))
-            addView(texto(R.string.cortina_texto, 16f, TEXTO_SUAVE), separacion)
+            addView(texto(if (soloChats) R.string.solo_chats_aviso else R.string.feed_aviso, 24f, TEXTO))
+            addView(texto(if (soloChats) R.string.cortina_texto else R.string.cortina_texto_feed, 16f, TEXTO_SUAVE), separacion)
             addView(boton(R.string.cortina_ir_a_chats, onIrAChats), LinearLayout.LayoutParams(separacion).apply { topMargin = dp(32) })
             addView(boton(R.string.cortina_desbloquear, onDesbloquear), separacion)
             addView(boton(R.string.cortina_salir, onSalir).apply { setTextColor(Color.WHITE); setBackgroundColor(Color.TRANSPARENT) }, separacion)

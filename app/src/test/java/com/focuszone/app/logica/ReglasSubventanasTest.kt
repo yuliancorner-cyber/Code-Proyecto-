@@ -8,8 +8,9 @@ import org.junit.Test
 
 class ReglasSubventanasTest {
 
-    // Las secciones "normales"; "solo chats" se prueba aparte (bloquea casi todo Instagram).
-    private val todas = Subventana.entries.toSet() - Subventana.INSTAGRAM_SOLO_CHATS
+    // Las secciones "normales"; "solo chats" e "inicio" se prueban aparte
+    // (no te sacan de la app: te llevan a los chats).
+    private val todas = Subventana.entries.toSet() - Subventana.INSTAGRAM_SOLO_CHATS - Subventana.INSTAGRAM_FEED
 
     private fun vista(
         paquete: String,
@@ -161,5 +162,54 @@ class ReglasSubventanasTest {
         assertFalse(ReglasSubventanas.enVisorDeInstagram(inicio))
         assertEquals("action_bar_inbox_button", ReglasSubventanas.botonMensajes(inicio))
         assertNull(ReglasSubventanas.botonMensajes(reel))
+    }
+
+    // --- Instagram: inicio (feed) ------------------------------------------
+
+    private val feed = setOf(Subventana.INSTAGRAM_FEED)
+
+    @Test
+    fun feedSeBloqueaConLaCasitaSeleccionada() {
+        val v = vista(
+            "com.instagram.android",
+            ids = setOf("reels_tray_container", "action_bar_inbox_button", "feed_tab"),
+            seleccionados = setOf("feed_tab", "Inicio")
+        )
+        assertTrue(ReglasSubventanas.enFeedDeInstagram(v))
+        assertEquals(Subventana.INSTAGRAM_FEED, ReglasSubventanas.detectar(v, feed))
+    }
+
+    @Test
+    fun feedSeReconocePorSuEtiquetaOPorLaFilaDeHistorias() {
+        val porEtiqueta = vista("com.instagram.android", seleccionados = setOf("Home"))
+        assertTrue(ReglasSubventanas.enFeedDeInstagram(porEtiqueta))
+        val porFila = vista("com.instagram.android", ids = setOf("reels_tray_container"))
+        assertTrue(ReglasSubventanas.enFeedDeInstagram(porFila))
+    }
+
+    @Test
+    fun feedNoBloqueaOtrasPestanas() {
+        // "feed_tab" visible pero sin seleccionar: estas en Buscar o en tu perfil.
+        val buscar = vista("com.instagram.android", ids = setOf("feed_tab", "search_tab"), seleccionados = setOf("search_tab", "Buscar"))
+        assertNull(ReglasSubventanas.detectar(buscar, feed))
+        val perfil = vista("com.instagram.android", ids = setOf("feed_tab", "profile_tab"), seleccionados = setOf("profile_tab", "Perfil"))
+        assertNull(ReglasSubventanas.detectar(perfil, feed))
+    }
+
+    @Test
+    fun feedNoBloqueaLosChatsNiLosVisores() {
+        // La bandeja abierta desde el boton de arriba del inicio (la casita sigue marcada debajo).
+        val bandeja = vista("com.instagram.android", ids = setOf("inbox_refreshable_thread_list_recyclerview"), seleccionados = setOf("feed_tab"))
+        assertNull(ReglasSubventanas.detectar(bandeja, feed))
+        // Una historia abierta desde la fila del inicio la decide "Historias", no "inicio".
+        val historia = vista("com.instagram.android", ids = setOf("reel_viewer_root"), seleccionados = setOf("feed_tab"))
+        assertNull(ReglasSubventanas.detectar(historia, feed))
+        assertEquals(Subventana.INSTAGRAM_HISTORIAS, ReglasSubventanas.detectar(historia, feed + Subventana.INSTAGRAM_HISTORIAS))
+    }
+
+    @Test
+    fun feedEsDeInstagram() {
+        assertTrue(Subventana.INSTAGRAM_FEED in ReglasSubventanas.de("com.instagram.android"))
+        assertFalse(ReglasSubventanas.enFeedDeInstagram(vista("com.whatsapp", seleccionados = setOf("Inicio"))))
     }
 }

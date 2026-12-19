@@ -66,7 +66,7 @@ class ServicioBloqueo : AccessibilityService() {
         /** Palabras de los ids que interesan en el diagnostico (el resto es ruido). */
         private val PISTAS_DIAGNOSTICO = listOf(
             "reel", "clip", "status", "newsletter", "update", "tab", "story",
-            "direct", "inbox", "thread", "message"
+            "direct", "inbox", "thread", "message", "feed"
         )
 
         /**
@@ -170,6 +170,9 @@ class ServicioBloqueo : AccessibilityService() {
     private var ultimoBloqueoSeccionMs = 0L
     private val motorSoloChats = MotorSoloChats()
 
+    /** Seccion por la que esta puesta la cortina: "solo chats" o "inicio". */
+    private var seccionCortina = Subventana.INSTAGRAM_SOLO_CHATS
+
     // --- Proteccion de Ajustes ---
     /** Estas dentro de una seccion permitida de Ajustes (Wi-Fi, Bluetooth...). */
     private var zonaAjustes = false
@@ -190,7 +193,7 @@ class ServicioBloqueo : AccessibilityService() {
             onDesbloquear = {
                 sinCaerse {
                     dejarInstagram()
-                    SolicitudDesbloqueo.pedir(ReglasSubventanas.PAQUETE_INSTAGRAM, Subventana.INSTAGRAM_SOLO_CHATS)
+                    SolicitudDesbloqueo.pedir(ReglasSubventanas.PAQUETE_INSTAGRAM, seccionCortina)
                     salirYMostrarFocusZone()
                 }
             },
@@ -534,9 +537,9 @@ class ServicioBloqueo : AccessibilityService() {
             esperarCondiciones()
             return
         }
-        // "Solo chats" incluye Reels e Historias: va por su cuenta.
-        if (Subventana.INSTAGRAM_SOLO_CHATS in activas) {
-            vigilarSoloChats(paquete)
+        // "Solo chats" e "inicio" no te sacan de Instagram: cortina + chats.
+        if (Subventana.INSTAGRAM_SOLO_CHATS in activas || Subventana.INSTAGRAM_FEED in activas) {
+            vigilarSoloChats(paquete, activas)
             return
         }
         if (SystemClock.elapsedRealtime() - ultimoBloqueoSeccionMs < PAUSA_TRAS_BLOQUEO_MS) return
@@ -648,18 +651,21 @@ class ServicioBloqueo : AccessibilityService() {
     private fun nombreFocusZone(): String = applicationInfo.loadLabel(packageManager).toString()
 
     // ---------------------------------------------------------------------
-    // Instagram "solo chats"
+    // Instagram "solo chats" e "inicio"
     // ---------------------------------------------------------------------
 
     /**
-     * Mira la pantalla de Instagram y, si no estas en los chats, la tapa con
-     * la cortina e intenta llevarte a ellos. Se repite cada
+     * Mira la pantalla de Instagram y, si estas donde no debes, la tapa con
+     * la cortina e intenta llevarte a los chats. Se repite cada
      * [INTERVALO_SOLO_CHATS_MS] mientras sigas en Instagram.
+     *  - "Solo chats": todo lo que no sean los mensajes.
+     *  - "Inicio": solo el inicio (feed). Si ademas marcaste Reels o
+     *    Historias, esas te sacan de la app como siempre.
      *
      * Con desbloqueo activo, todo libre. Durante una sesion, los chats siguen
-     * permitidos (es lo unico que deja usar este modo).
+     * permitidos.
      */
-    private fun vigilarSoloChats(paquete: String) {
+    private fun vigilarSoloChats(paquete: String, activas: Set<Subventana>) {
         if (Desbloqueo.activo(this)) {
             quitarCortina()
             programarRevision()
@@ -680,11 +686,32 @@ class ServicioBloqueo : AccessibilityService() {
             return
         }
         val vista = leerVista(raiz, paquete)
-        val enChats = ReglasSubventanas.enChatsDeInstagram(vista)
-        Diagnostico.anotar(describir(vista, if (enChats) null else Subventana.INSTAGRAM_SOLO_CHATS))
+        val soloChats = Subventana.INSTAGRAM_SOLO_CHATS in activas
+        // La seccion que toca tapar ahora, o null si estas en un sitio permitido.
+        val tapar = when {
+            soloChats -> Subventana.INSTAGRAM_SOLO_CHATS.takeUnless { ReglasSubventanas.enChatsDeInstagram(vista) }
+            ReglasSubventanas.enFeedDeInstagram(vista) -> Subventana.INSTAGRAM_FEED
+            else -> null
+        }
+        if (tapar == null && !soloChats) {
+            // Fuera del inicio: Reels e Historias (si los marcaste) te sacan como siempre.
+            val otra = ReglasSubventanas.detectar(vista, activas - Subventana.INSTAGRAM_FEED)
+            if (otra != null) {
+                Diagnostico.anotar(describir(vista, otra))
+                quitarCortina()
+                if (SystemClock.elapsedRealtime() - ultimoBloqueoSeccionMs >= PAUSA_TRAS_BLOQUEO_MS) {
+                    aplicarReglas(paquete, otra)
+                }
+                programarEscaneo(INTERVALO_SOLO_CHATS_MS)
+                return
+            }
+        }
+        Diagnostico.anotar(describir(vista, tapar))
+        if (tapar != null) seccionCortina = tapar
 
         val accion = motorSoloChats.evaluar(
-            enChats = enChats,
+            // "En los chats" para el motor = en un sitio permitido.
+            enChats = tapar == null,
             enVisor = ReglasSubventanas.enVisorDeInstagram(vista),
             hayBotonMensajes = ReglasSubventanas.botonMensajes(vista) != null,
             ahoraMs = SystemClock.elapsedRealtime()
@@ -693,9 +720,9 @@ class ServicioBloqueo : AccessibilityService() {
             MotorSoloChats.Accion.Nada -> Unit
             MotorSoloChats.Accion.QuitarCortina -> cortina.ocultar()
             is MotorSoloChats.Accion.Cubrir -> {
-                if (!cortina.mostrar()) {
+                if (!cortina.mostrar(soloChats = seccionCortina == Subventana.INSTAGRAM_SOLO_CHATS)) {
                     // Plan B si Android no deja poner la cortina: te saca como las demas secciones.
-                    aplicarReglas(paquete, Subventana.INSTAGRAM_SOLO_CHATS)
+                    aplicarReglas(paquete, seccionCortina)
                     return
                 }
                 accion.redireccion?.let { volverAChats(paquete, it) }
