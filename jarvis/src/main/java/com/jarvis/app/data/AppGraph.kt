@@ -26,6 +26,7 @@ object AppGraph {
         val db: AppDatabase by lazy { AppDatabase.create(appContext) }
         val weather: WeatherRepo by lazy { WeatherRepo(appContext, settings) }
         val repo: Repo by lazy { Repo(appContext, db) }
+        val inboxDb: InboxDatabase by lazy { InboxDatabase.create(appContext) }
 
         val data: StateFlow<AppData?> by lazy {
             val tasks = combine(repo.tasks.observeAll(), repo.tasks.observeSubtasks(), ::Pair)
@@ -53,6 +54,8 @@ object AppGraph {
     val db: AppDatabase get() = graph.db
     val weather: WeatherRepo get() = graph.weather
     val repo: Repo get() = graph.repo
+    /** Los mensajes de otras apps (Brain › Inbox), en su propia base de datos. */
+    val inbox: InboxDao get() = graph.inboxDb.dao()
 
     /**
      * TODOS los datos de la app en un solo paquete que se actualiza solo cada

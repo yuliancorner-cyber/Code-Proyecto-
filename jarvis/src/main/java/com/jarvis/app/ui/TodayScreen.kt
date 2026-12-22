@@ -104,7 +104,10 @@ fun TodayScreen(
     onEditRoutine: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenProject: (Long) -> Unit = {},
-    onAsk: () -> Unit = {}
+    onAsk: () -> Unit = {},
+    /** Mensajes de Brain › Inbox (vacio si la bandeja esta apagada). */
+    inbox: List<com.jarvis.app.data.InboxItem> = emptyList(),
+    onOpenInbox: () -> Unit = {}
 ) {
     val day = today.toEpochDay()
     val is24 = is24Hour()
@@ -272,6 +275,17 @@ fun TodayScreen(
                         )
                     }
                 }
+            }
+
+            // ------------------------------------------- Calendario del celular
+            if (settings.calendarEnabled) {
+                item(key = "calendar-label") { SectionLabel("Calendar") }
+                item(key = "calendar") { TodayCalendarCard(settings, today) }
+            }
+
+            // ------------------------------------ Mensajes sin leer (Brain › Inbox)
+            if (inbox.any { !it.read && it.sender != com.jarvis.app.data.InboxItem.SELF }) {
+                item(key = "inbox") { TodayInboxCard(inbox, onOpenInbox) }
             }
 
             // ------------------------------- Proyectos que vencen esta semana

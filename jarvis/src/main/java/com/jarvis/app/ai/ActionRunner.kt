@@ -1,5 +1,6 @@
 package com.jarvis.app.ai
 
+import com.jarvis.app.calendar.PhoneCalendar
 import com.jarvis.app.data.AppGraph
 import com.jarvis.app.data.Habit
 import com.jarvis.app.data.Task
@@ -23,7 +24,7 @@ data class ActionResult(
     val undo: (suspend () -> Unit)?
 )
 
-/** Ejecuta en la app lo que pidio la IA (agregar y marcar; nunca borrar). */
+/** Ejecuta en la app lo que pidio la IA (agregar y marcar; nunca borrar ni enviar mensajes). */
 object ActionRunner {
 
     suspend fun run(actions: List<AiAction>, now: LocalDateTime = LocalDateTime.now()): ActionResult =
@@ -72,6 +73,38 @@ object ActionRunner {
                             undos += done.undo
                             lines += "✓ Habit: ${done.detail}"
                             said += done.spoken
+                        }
+                    }
+
+                    is AiAction.AddEvent -> {
+                        // Solo hora: hoy si aun no ha pasado, si no manana. Sin nada: hoy.
+                        val date = action.date
+                            ?: action.minutes?.let { if (it > nowMinutes) today else today.plusDays(1) }
+                            ?: today
+                        val context = AppGraph.appContext
+                        val settings = AppGraph.settings.value
+                        val result = if (settings.calendarEnabled) {
+                            PhoneCalendar.add(context, settings, action.title, date, action.minutes, action.duration, action.location)
+                        } else PhoneCalendar.AddResult.NoPermission
+                        if (result is PhoneCalendar.AddResult.Added) {
+                            undos += { PhoneCalendar.delete(context, result.eventId) }
+                            lines += "✓ Event added: ${action.title}${whenLabel(date, action.minutes, today)}"
+                            said += "I put ${action.title} on your calendar${spokenWhen(date, action.minutes, today)}."
+                        } else {
+                            // Sin calendario conectado no se pierde: queda como tarea.
+                            val id = repo.saveTask(
+                                Task(
+                                    title = action.title,
+                                    dueDate = date.toEpochDay(),
+                                    dueMinutes = action.minutes,
+                                    location = action.location,
+                                    reminderBefore = if (action.minutes != null) 0 else null
+                                ),
+                                emptyList()
+                            )
+                            undos += { repo.deleteTask(id) }
+                            lines += "✓ Task added (calendar not connected): ${action.title}${whenLabel(date, action.minutes, today)}"
+                            said += "Your calendar isn't connected, so I added ${action.title} as a task${spokenWhen(date, action.minutes, today)}."
                         }
                     }
 

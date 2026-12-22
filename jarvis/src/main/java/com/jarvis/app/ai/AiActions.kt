@@ -14,6 +14,14 @@ sealed interface AiAction {
     data class AddNote(val text: String) : AiAction
     data class CheckHabit(val habit: String, val amount: Int?) : AiAction
     data class CompleteTask(val title: String) : AiAction
+    /** Un evento en el calendario del celular ([minutes] null = todo el dia). */
+    data class AddEvent(
+        val title: String,
+        val date: LocalDate?,
+        val minutes: Int?,
+        val duration: Int?,
+        val location: String
+    ) : AiAction
 }
 
 /**
@@ -78,6 +86,18 @@ object AiActions {
             .take(MAX_ACTIONS)
     }
 
+    private fun date(text: String): LocalDate? = try {
+        if (text.isEmpty()) null else LocalDate.parse(text.take(10))
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun minutes(text: String): Int? = TIME.find(text)?.let { m ->
+        val h = m.groupValues[1].toInt()
+        val min = m.groupValues[2].toInt()
+        if (h in 0..23 && min in 0..59) h * 60 + min else null
+    }
+
     private fun action(o: JSONObject): AiAction? {
         fun str(vararg keys: String): String =
             keys.firstNotNullOfOrNull { k -> o.optString(k).trim().takeIf { it.isNotEmpty() && it != "null" } }.orEmpty()
@@ -86,18 +106,8 @@ object AiActions {
             "add_task", "task", "create_task", "new_task" -> {
                 val title = str("title", "task", "text").take(200)
                 if (title.isEmpty()) return null
-                val date = str("date", "due", "day").take(10).let { d ->
-                    try {
-                        if (d.isEmpty()) null else LocalDate.parse(d)
-                    } catch (e: Exception) {
-                        null
-                    }
-                }
-                val minutes = TIME.find(str("time", "hour"))?.let { m ->
-                    val h = m.groupValues[1].toInt()
-                    val min = m.groupValues[2].toInt()
-                    if (h in 0..23 && min in 0..59) h * 60 + min else null
-                }
+                val date = date(str("date", "due", "day"))
+                val minutes = minutes(str("time", "hour", "start"))
                 val remind = if (o.has("remind")) o.optBoolean("remind", minutes != null) else minutes != null
                 AiAction.AddTask(title, date, minutes, remind)
             }
@@ -114,6 +124,23 @@ object AiActions {
 
             "complete_task", "done_task", "finish_task", "mark_task_done" ->
                 str("title", "task", "text").takeIf { it.isNotEmpty() }?.let { AiAction.CompleteTask(it) }
+
+            "add_event", "event", "create_event", "new_event", "calendar_event", "add_calendar_event", "schedule_event" -> {
+                val title = str("title", "event", "name", "text").take(200)
+                if (title.isEmpty()) return null
+                val duration = when {
+                    o.has("minutes") -> o.optInt("minutes", 0)
+                    o.has("duration") -> o.optInt("duration", 0)
+                    else -> 0
+                }.takeIf { it in 5..(24 * 60) }
+                AiAction.AddEvent(
+                    title = title,
+                    date = date(str("date", "day")),
+                    minutes = minutes(str("time", "hour", "start")),
+                    duration = duration,
+                    location = str("location", "place", "where").take(200)
+                )
+            }
 
             else -> null
         }

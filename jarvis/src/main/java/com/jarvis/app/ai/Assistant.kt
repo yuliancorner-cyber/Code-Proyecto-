@@ -1,10 +1,13 @@
 package com.jarvis.app.ai
 
 import android.content.Context
+import com.jarvis.app.calendar.PhoneCalendar
 import com.jarvis.app.data.AppGraph
 import com.jarvis.app.data.SecretStore
 import com.jarvis.app.data.Settings
 import com.jarvis.app.logic.AiContext
+import com.jarvis.app.logic.CalendarLogic
+import com.jarvis.app.logic.InboxLogic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -97,11 +100,15 @@ object Assistant {
         missingSetup(context, settings, AppGraph.secrets)?.let { throw AiException(it) }
         val data = AppGraph.repo.snapshot()
         val name = settings.userName
+        val extra = connectors(context, settings, question, now)
 
         val (raw, source) = when (AiEngine.of(settings.aiEngine)) {
             AiEngine.LOCAL -> {
-                val dataText = AiContext.build(data, settings.aboutMe, settings.aiScope, now, AiContext.LOCAL_BUDGET)
-                val system = AiContext.systemPrompt(dataText, now, name, spoken)
+                val dataText = AiContext.build(
+                    data, settings.aboutMe, settings.aiScope, now, AiContext.LOCAL_BUDGET,
+                    calendar = extra.calendar, messages = extra.messages, messagesFirst = extra.aboutMessages
+                )
+                val system = AiContext.systemPrompt(dataText, now, name, spoken, canAddEvents = extra.canAddEvents)
                 val file = ModelFiles.file(context, settings.aiLocalModel)
                     ?: throw AiException("Choose an AI model in Settings › AI.")
                 val text = lock.withLock {
@@ -116,8 +123,11 @@ object Assistant {
             }
 
             AiEngine.CLOUD -> {
-                val dataText = AiContext.build(data, settings.aboutMe, settings.aiScope, now, AiContext.CLOUD_BUDGET)
-                val system = AiContext.systemPrompt(dataText, now, name, spoken)
+                val dataText = AiContext.build(
+                    data, settings.aboutMe, settings.aiScope, now, AiContext.CLOUD_BUDGET,
+                    calendar = extra.calendar, messages = extra.messages, messagesFirst = extra.aboutMessages
+                )
+                val system = AiContext.systemPrompt(dataText, now, name, spoken, canAddEvents = extra.canAddEvents)
                 val messages = buildList {
                     add(ChatMessage("system", system))
                     addAll(history.takeLast(8))
@@ -130,6 +140,35 @@ object Assistant {
         }
         val parsed = AiActions.parse(raw)
         AiReply(parsed.text, source, parsed.actions)
+    }
+
+    /** Lo que aportan los conectores a la pregunta (calendario y mensajes). */
+    internal class Connectors(
+        val calendar: String?,
+        val messages: String?,
+        val aboutMessages: Boolean,
+        val canAddEvents: Boolean
+    )
+
+    /**
+     * El calendario entra si esta conectado (y permitido para la IA); los
+     * mensajes de otras apps solo si activaste "Let the AI read these messages".
+     */
+    private suspend fun connectors(context: Context, settings: Settings, question: String, now: LocalDateTime): Connectors {
+        val today = now.toLocalDate()
+        val calendarOn = PhoneCalendar.isOn(context, settings)
+        val calendar = if (calendarOn && settings.aiShareCalendar) {
+            CalendarLogic.aiSection(PhoneCalendar.events(context, settings, today, 7), today)
+        } else null
+        val about = InboxLogic.isAboutMessages(question)
+        val messages = if (settings.inboxEnabled && settings.aiShareInbox) {
+            try {
+                InboxLogic.aiSection(AppGraph.inbox.recent(400), now, max = if (about) 40 else 12)
+            } catch (e: Exception) {
+                null
+            }
+        } else null
+        return Connectors(calendar, messages, about, calendarOn && PhoneCalendar.canWrite(context))
     }
 
     /** Intentos como maximo (entre modelos y servicios) y tiempo total. */

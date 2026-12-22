@@ -27,7 +27,11 @@ data class BriefingInput(
     /** Habitos que tocan hoy. */
     val habits: Int,
     /** Proyectos activos que vencen pronto o ya vencieron (ver ProjectLogic.forBriefing). */
-    val projects: List<BriefingProject> = emptyList()
+    val projects: List<BriefingProject> = emptyList(),
+    /** Eventos de hoy en el calendario, ya en frases (CalendarLogic.briefingLines). */
+    val calendar: List<String> = emptyList(),
+    /** Mensajes sin leer de otras apps (InboxLogic.briefingLine), o null. */
+    val messages: String? = null
 )
 
 /** El resumen: un saludo y varias frases. Lo mismo se muestra y se lee en voz alta. */
@@ -78,6 +82,7 @@ object BriefingBuilder {
 
         weatherLine(input)?.let { lines += it }
         routineLine(input.routine)?.let { lines += it }
+        lines += input.calendar
         lines += taskLines(input.tasks)
 
         lines += projectLines(input.projects)
@@ -87,6 +92,8 @@ object BriefingBuilder {
 
         if (input.habits == 1) lines += "You have one habit to keep today."
         if (input.habits > 1) lines += "You have ${input.habits} habits to keep today."
+
+        input.messages?.let { lines += it }
 
         lines += CLOSINGS[input.now.dayOfYear % CLOSINGS.size]
         return Briefing(greeting, lines)

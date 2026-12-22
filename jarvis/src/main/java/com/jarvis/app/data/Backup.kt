@@ -133,6 +133,19 @@ object BackupCodec {
         .put("aiShareHabits", s.aiShareHabits)
         .put("aiShareNotes", s.aiShareNotes)
         .put("aiFallback", s.aiFallback)
+        // Conectores: las preferencias si; los ids de calendarios no (cambian
+        // de un celular a otro) y los mensajes guardados tampoco (son de otras personas).
+        .put("calendarEnabled", s.calendarEnabled)
+        .put("aiShareCalendar", s.aiShareCalendar)
+        .put("inboxEnabled", s.inboxEnabled)
+        .put("inboxOn", JSONArray(s.inboxOn.sorted()))
+        .put("inboxOff", JSONArray(s.inboxOff.sorted()))
+        .put("inboxKeepDays", s.inboxKeepDays)
+        .put("aiShareInbox", s.aiShareInbox)
+
+    private fun strings(o: JSONObject, key: String): Set<String> =
+        o.optJSONArray(key)?.let { arr -> (0 until arr.length()).map { arr.optString(it).trim() }.filter { it.isNotEmpty() }.toSet() }
+            ?: emptySet()
 
     private fun settings(o: JSONObject): Settings {
         val d = Settings()
@@ -173,7 +186,14 @@ object BackupCodec {
             aiShareProjects = o.optBoolean("aiShareProjects", d.aiShareProjects),
             aiShareHabits = o.optBoolean("aiShareHabits", d.aiShareHabits),
             aiShareNotes = o.optBoolean("aiShareNotes", d.aiShareNotes),
-            aiFallback = o.optBoolean("aiFallback", d.aiFallback)
+            aiFallback = o.optBoolean("aiFallback", d.aiFallback),
+            calendarEnabled = o.optBoolean("calendarEnabled", d.calendarEnabled),
+            aiShareCalendar = o.optBoolean("aiShareCalendar", d.aiShareCalendar),
+            inboxEnabled = o.optBoolean("inboxEnabled", d.inboxEnabled),
+            inboxOn = strings(o, "inboxOn"),
+            inboxOff = strings(o, "inboxOff"),
+            inboxKeepDays = o.optInt("inboxKeepDays", d.inboxKeepDays).coerceIn(1, 365),
+            aiShareInbox = o.optBoolean("aiShareInbox", d.aiShareInbox)
         )
     }
 

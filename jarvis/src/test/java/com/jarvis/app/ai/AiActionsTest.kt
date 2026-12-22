@@ -62,4 +62,26 @@ class AiActionsTest {
         // Una respuesta que solo trae acciones queda sin texto (JARVIS confirma por su cuenta).
         assertTrue(AiActions.parse("ACTIONS: [{\"type\":\"add_note\",\"text\":\"x\"}]").text.isEmpty())
     }
+
+    @Test
+    fun `calendar events`() {
+        val parsed = AiActions.parse(
+            "Listo, agendé la cita.\nACTIONS: [" +
+                "{\"type\":\"add_event\",\"title\":\"Cita con el médico\",\"date\":\"2026-12-24\",\"time\":\"15:00\",\"minutes\":30,\"location\":\"Clínica del Country\"}," +
+                "{\"type\":\"calendar_event\",\"title\":\"Viaje a Cartagena\",\"date\":\"2026-12-28\"}," +
+                "{\"type\":\"event\",\"name\":\"Reunión\",\"time\":\"9:30\",\"duration\":2000}," +
+                "{\"type\":\"add_event\"}" +
+                "]"
+        )
+        assertEquals("Listo, agendé la cita.", parsed.text)
+        assertEquals(
+            listOf(
+                AiAction.AddEvent("Cita con el médico", LocalDate.of(2026, 12, 24), 15 * 60, 30, "Clínica del Country"),
+                AiAction.AddEvent("Viaje a Cartagena", LocalDate.of(2026, 12, 28), null, null, ""),
+                // Una duracion absurda se ignora (queda la de por defecto).
+                AiAction.AddEvent("Reunión", null, 9 * 60 + 30, null, "")
+            ),
+            parsed.actions
+        )
+    }
 }

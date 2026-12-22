@@ -1,5 +1,6 @@
 package com.jarvis.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -30,6 +32,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,8 +48,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jarvis.app.data.AppData
 import com.jarvis.app.data.AppGraph
+import com.jarvis.app.data.InboxItem
 import com.jarvis.app.data.Note
 import com.jarvis.app.data.Task
+import com.jarvis.app.logic.InboxConversation
+import com.jarvis.app.logic.InboxLogic
 import com.jarvis.app.logic.NoteCategory
 import com.jarvis.app.logic.NoteLists
 import com.jarvis.app.logic.ProjectLogic
@@ -76,17 +82,44 @@ fun BrainScreen(
     onOpenNote: (Long) -> Unit,
     onNewNote: (NoteCategory) -> Unit,
     onOpenProject: (Long) -> Unit,
-    onNewProject: () -> Unit
+    onNewProject: () -> Unit,
+    /** Categoria elegida (null = todas). La guarda JarvisRoot para poder abrir el Inbox desde Today. */
+    categoryName: String? = null,
+    onCategory: (String?) -> Unit = {},
+    /** Mensajes de otras apps (Brain › Inbox) y si la bandeja esta activada. */
+    inbox: List<InboxItem> = emptyList(),
+    inboxEnabled: Boolean = false,
+    onOpenThread: (pkg: String, conversation: String) -> Unit = { _, _ -> },
+    onSetupInbox: () -> Unit = {}
 ) {
     // Dos vistas: notas (bandeja + PARA) o proyectos.
     var showProjects by rememberSaveable { mutableStateOf(false) }
-    // null = todas las categorias.
-    var categoryName by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     val category = categoryName?.let { NoteCategory.of(it) }
+    val inInbox = category == NoteCategory.INBOX
+    // Dentro del Inbox: todo, solo notas o una app ("com.whatsapp").
+    var source by rememberSaveable { mutableStateOf<String?>(null) }
 
     val notes = remember(data.notes, category, query) { NoteLists.filter(data.notes, category, query) }
     val counts = remember(data.notes) { data.notes.groupingBy { it.category }.eachCount() }
+    val conversations = remember(inbox) { InboxLogic.conversations(inbox) }
+    val apps = remember(conversations) {
+        conversations.groupBy { it.pkg }.map { (pkg, list) -> Triple(pkg, list.first().app, list.sumOf { it.unread }) }
+            .sortedWith(compareByDescending<Triple<String, String, Int>> { it.third }.thenBy { it.second.lowercase() })
+    }
+    val unreadMessages = remember(conversations) { conversations.sumOf { it.unread } }
+    // El Inbox mezcla tus notas recien capturadas y los chats de tus apps, del mas nuevo al mas viejo.
+    val entries = remember(notes, conversations, inInbox, source, query) {
+        if (!inInbox) notes.map { BrainEntry.NoteEntry(it) }
+        else {
+            val noteEntries = if (source == null || source == SOURCE_NOTES) notes.map { BrainEntry.NoteEntry(it) } else emptyList()
+            val chats = if (source == SOURCE_NOTES) emptyList()
+            else InboxLogic.search(conversations, query).filter { source == null || it.pkg == source }
+            (noteEntries + chats.map { BrainEntry.ChatEntry(it) })
+                .sortedWith(compareByDescending<BrainEntry> { it.pinned }.thenByDescending { it.time })
+        }
+    }
+    val nowMillis = remember(inbox) { System.currentTimeMillis() }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -138,25 +171,61 @@ fun BrainScreen(
                     ) {
                         FilterChip(
                             selected = category == null,
-                            onClick = { categoryName = null },
+                            onClick = { onCategory(null) },
                             label = { Text("All") }
                         )
                         for (option in NoteCategory.entries) {
-                            val count = counts[option.name] ?: 0
+                            val count = (counts[option.name] ?: 0) + if (option == NoteCategory.INBOX) unreadMessages else 0
                             FilterChip(
                                 selected = category == option,
-                                onClick = { categoryName = option.name },
+                                onClick = { onCategory(option.name) },
                                 label = { Text(if (count > 0) "${option.label} $count" else option.label) }
                             )
                         }
                     }
                     if (category != null) {
                         Text(
-                            category.hint,
+                            if (inInbox && inboxEnabled) "Captured notes and messages from your apps. Sort them later."
+                            else category.hint,
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary,
                             modifier = Modifier.padding(top = 4.dp)
                         )
+                    }
+                    // De donde viene: todo, tus notas o cada app.
+                    if (inInbox && conversations.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .padding(top = 4.dp)
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(selected = source == null, onClick = { source = null }, label = { Text("Everything") })
+                            FilterChip(
+                                selected = source == SOURCE_NOTES,
+                                onClick = { source = SOURCE_NOTES },
+                                label = { Text("Notes") }
+                            )
+                            for ((pkg, app, unread) in apps) {
+                                FilterChip(
+                                    selected = source == pkg,
+                                    onClick = { source = pkg },
+                                    label = { Text(if (unread > 0) "$app $unread" else app) },
+                                    leadingIcon = {
+                                        Box(
+                                            Modifier
+                                                .size(8.dp)
+                                                .background(appColor(pkg), CircleShape)
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                        if (unreadMessages > 0) {
+                            TextButton(onClick = { launchAction { AppGraph.inbox.markAllRead() } }) {
+                                Text("Mark all messages as read")
+                            }
+                        }
                     }
                 }
             }
@@ -167,11 +236,15 @@ fun BrainScreen(
                 }
             }
 
-            if (!showProjects && notes.isEmpty()) {
+            if (!showProjects && inInbox && !inboxEnabled && conversations.isEmpty()) {
+                item(key = "inbox-setup") { InboxSetupCard(onSetupInbox) }
+            }
+
+            if (!showProjects && entries.isEmpty()) {
                 item(key = "empty") {
                     EmptyState(
                         icon = Icons.Rounded.Psychology,
-                        title = if (query.isNotBlank()) "No notes match" else "Nothing here yet",
+                        title = if (query.isNotBlank()) "Nothing matches" else "Nothing here yet",
                         text = if (query.isNotBlank()) {
                             "Try a different search."
                         } else {
@@ -181,7 +254,14 @@ fun BrainScreen(
                 }
             }
 
-            items(if (showProjects) emptyList() else notes, key = { "note-${it.id}" }) { note ->
+            items(if (showProjects) emptyList() else entries, key = { it.key }) { entry ->
+                if (entry is BrainEntry.ChatEntry) {
+                    ConversationCard(entry.conversation, nowMillis) {
+                        onOpenThread(entry.conversation.pkg, entry.conversation.title)
+                    }
+                    return@items
+                }
+                val note = (entry as BrainEntry.NoteEntry).note
                 JarvisCard(onClick = { onOpenNote(note.id) }, padding = 14.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -224,6 +304,9 @@ fun BrainScreen(
                             if (category == null) Tag(NoteCategory.of(note.category).label)
                             if (projectName != null) Tag(projectName)
                         }
+                    } else if (inInbox && conversations.isNotEmpty()) {
+                        // Junto a los mensajes, las notas tambien dicen de donde vienen.
+                        Tag("Note", dot = Cyan, modifier = Modifier.padding(top = 8.dp))
                     }
                 }
             }
@@ -239,6 +322,27 @@ fun BrainScreen(
         ) {
             Icon(Icons.Rounded.Add, contentDescription = if (showProjects) "New project" else "New note")
         }
+    }
+}
+
+private const val SOURCE_NOTES = "notes"
+
+/** Lo que se ve en la lista de Brain: una nota o un chat de otra app. */
+private sealed interface BrainEntry {
+    val key: String
+    val time: Long
+    val pinned: Boolean
+
+    data class NoteEntry(val note: Note) : BrainEntry {
+        override val key get() = "note-${note.id}"
+        override val time get() = note.updatedAt
+        override val pinned get() = note.pinned
+    }
+
+    data class ChatEntry(val conversation: InboxConversation) : BrainEntry {
+        override val key get() = "chat-${conversation.key}"
+        override val time get() = conversation.lastAt
+        override val pinned get() = false
     }
 }
 

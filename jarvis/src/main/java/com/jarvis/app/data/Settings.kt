@@ -71,7 +71,26 @@ data class Settings(
     val aiShareHabits: Boolean = true,
     val aiShareNotes: Boolean = true,
     /** Si el servicio de IA falla, probar otros modelos y tus otras claves. */
-    val aiFallback: Boolean = true
+    val aiFallback: Boolean = true,
+
+    // Conectores (v0.8): el calendario y la bandeja de notificaciones.
+    /** Mostrar el calendario del celular en Today, el resumen y la IA. */
+    val calendarEnabled: Boolean = false,
+    /** Calendarios que NO se muestran (ids). Vacio = todos. */
+    val calendarHidden: Set<Long> = emptySet(),
+    /** Calendario donde se crean los eventos nuevos (-1 = el principal). */
+    val calendarTarget: Long = -1,
+    val aiShareCalendar: Boolean = true,
+    /** Guardar las notificaciones de tus apps en Brain › Inbox. */
+    val inboxEnabled: Boolean = false,
+    /** Apps que activaste a mano (ademas de las de mensajes y correo). */
+    val inboxOn: Set<String> = emptySet(),
+    /** Apps de mensajes y correo que apagaste. */
+    val inboxOff: Set<String> = emptySet(),
+    /** Dias que se guardan los mensajes. */
+    val inboxKeepDays: Int = 30,
+    /** La IA puede leer los mensajes (apagado: son mensajes de otras personas). */
+    val aiShareInbox: Boolean = false
 ) {
     companion object {
         const val VOICE_SPANISH = "es-CO"
@@ -176,7 +195,16 @@ class SettingsStore(context: Context) {
             aiShareProjects = prefs.getBoolean("aiShareProjects", d.aiShareProjects),
             aiShareHabits = prefs.getBoolean("aiShareHabits", d.aiShareHabits),
             aiShareNotes = prefs.getBoolean("aiShareNotes", d.aiShareNotes),
-            aiFallback = prefs.getBoolean("aiFallback", d.aiFallback)
+            aiFallback = prefs.getBoolean("aiFallback", d.aiFallback),
+            calendarEnabled = prefs.getBoolean("calendarEnabled", d.calendarEnabled),
+            calendarHidden = longs(prefs.getString("calendarHidden", "")),
+            calendarTarget = prefs.getLong("calendarTarget", d.calendarTarget),
+            aiShareCalendar = prefs.getBoolean("aiShareCalendar", d.aiShareCalendar),
+            inboxEnabled = prefs.getBoolean("inboxEnabled", d.inboxEnabled),
+            inboxOn = words(prefs.getString("inboxOn", "")),
+            inboxOff = words(prefs.getString("inboxOff", "")),
+            inboxKeepDays = prefs.getInt("inboxKeepDays", d.inboxKeepDays),
+            aiShareInbox = prefs.getBoolean("aiShareInbox", d.aiShareInbox)
         )
     }
 
@@ -216,6 +244,25 @@ class SettingsStore(context: Context) {
             .putBoolean("aiShareHabits", s.aiShareHabits)
             .putBoolean("aiShareNotes", s.aiShareNotes)
             .putBoolean("aiFallback", s.aiFallback)
+            .putBoolean("calendarEnabled", s.calendarEnabled)
+            .putString("calendarHidden", s.calendarHidden.sorted().joinToString(","))
+            .putLong("calendarTarget", s.calendarTarget)
+            .putBoolean("aiShareCalendar", s.aiShareCalendar)
+            .putBoolean("inboxEnabled", s.inboxEnabled)
+            .putString("inboxOn", s.inboxOn.sorted().joinToString(","))
+            .putString("inboxOff", s.inboxOff.sorted().joinToString(","))
+            .putInt("inboxKeepDays", s.inboxKeepDays)
+            .putBoolean("aiShareInbox", s.aiShareInbox)
             .apply()
+    }
+
+    companion object {
+        /** "12,40" -> {12, 40} */
+        fun longs(text: String?): Set<Long> =
+            text.orEmpty().split(',').mapNotNull { it.trim().toLongOrNull() }.toSet()
+
+        /** "com.whatsapp,com.google.android.gm" -> el conjunto. */
+        fun words(text: String?): Set<String> =
+            text.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
     }
 }

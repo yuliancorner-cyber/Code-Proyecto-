@@ -80,6 +80,17 @@ class BackupTest {
     }
 
     @Test
+    fun `connector choices are backed up, but not this phone's calendar ids`() {
+        val settings = Settings(
+            setupDone = true, calendarEnabled = true, calendarHidden = setOf(4L, 9L), calendarTarget = 12,
+            aiShareCalendar = false, inboxEnabled = true, inboxOn = setOf("com.bancolombia.app"),
+            inboxOff = setOf("com.instagram.android"), inboxKeepDays = 7, aiShareInbox = true
+        )
+        val restored = BackupCodec.decode(BackupCodec.encode(sample.copy(settings = settings))).settings
+        assertEquals(settings.copy(calendarHidden = emptySet(), calendarTarget = -1), restored)
+    }
+
+    @Test
     fun `imported settings always skip the welcome screen`() {
         val json = BackupCodec.encode(sample.copy(settings = Settings(setupDone = false)))
         assertTrue(BackupCodec.decode(json).settings.setupDone)

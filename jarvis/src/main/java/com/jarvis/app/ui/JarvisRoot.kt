@@ -55,6 +55,7 @@ private sealed interface Overlay {
     data class ProjectView(val id: Long) : Overlay
     data class ProjectEdit(val id: Long?) : Overlay
     data object Ask : Overlay
+    data class InboxThread(val pkg: String, val conversation: String) : Overlay
 }
 
 /**
@@ -78,6 +79,14 @@ fun JarvisRoot() {
         val today = rememberToday()
 
         var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
+        // Categoria de Brain (aqui para poder abrir el Inbox desde Today).
+        var brainCategory by rememberSaveable { mutableStateOf<String?>(null) }
+        // Mensajes de otras apps (Brain › Inbox), de su propia base de datos.
+        val inbox by remember { AppGraph.inbox.observeRecent() }.collectAsStateWithLifecycle(initialValue = emptyList())
+        val openInbox = {
+            brainCategory = NoteCategory.INBOX.name
+            tab = Tab.BRAIN
+        }
         // Pila de pantallas abiertas encima de las pestanas: "atras" cierra la
         // de arriba (p. ej. tarea abierta desde un proyecto -> vuelve al proyecto).
         var stack by remember { mutableStateOf(listOf<Overlay>()) }
@@ -129,6 +138,12 @@ fun JarvisRoot() {
                     tab = Tab.SETTINGS
                 }
             )
+            is Overlay.InboxThread -> InboxThreadScreen(
+                pkg = current.pkg,
+                conversation = current.conversation,
+                settings = settings,
+                onClose = close
+            )
             null -> {
                 // En cualquier pestana que no sea la primera, "atras" vuelve a Today.
                 BackHandler(enabled = tab != Tab.TODAY) { tab = Tab.TODAY }
@@ -170,7 +185,9 @@ fun JarvisRoot() {
                                 onEditRoutine = { open(Overlay.Routine) },
                                 onOpenSettings = { tab = Tab.SETTINGS },
                                 onOpenProject = { open(Overlay.ProjectView(it)) },
-                                onAsk = { open(Overlay.Ask) }
+                                onAsk = { open(Overlay.Ask) },
+                                inbox = if (settings.inboxEnabled) inbox else emptyList(),
+                                onOpenInbox = openInbox
                             )
                             Tab.TASKS -> TasksScreen(
                                 data = data,
@@ -190,7 +207,13 @@ fun JarvisRoot() {
                                 onOpenNote = { open(Overlay.NoteEdit(it, NoteCategory.INBOX)) },
                                 onNewNote = { open(Overlay.NoteEdit(null, it)) },
                                 onOpenProject = { open(Overlay.ProjectView(it)) },
-                                onNewProject = { open(Overlay.ProjectEdit(null)) }
+                                onNewProject = { open(Overlay.ProjectEdit(null)) },
+                                categoryName = brainCategory,
+                                onCategory = { brainCategory = it },
+                                inbox = inbox,
+                                inboxEnabled = settings.inboxEnabled,
+                                onOpenThread = { pkg, chat -> open(Overlay.InboxThread(pkg, chat)) },
+                                onSetupInbox = { tab = Tab.SETTINGS }
                             )
                             Tab.SETTINGS -> SettingsScreen(
                                 data = data,

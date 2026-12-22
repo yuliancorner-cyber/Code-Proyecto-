@@ -23,6 +23,8 @@ class JarvisApp : Application() {
         Notifications.ensureChannels(this)
         Shortcuts.install(this)
         CaptureWidget.Refresher.startIfPlaced(this)
+        // Brain › Inbox: si Xiaomi desconecto el lector de notificaciones, se reconecta.
+        com.jarvis.app.inbox.InboxListener.rebind(this)
         // Lo que dices y no es una orden ("¿que deberia hacer primero?",
         // "necesito que me agendes…") lo resuelve la IA, si la activaste.
         VoiceActions.askAi = { question, history ->

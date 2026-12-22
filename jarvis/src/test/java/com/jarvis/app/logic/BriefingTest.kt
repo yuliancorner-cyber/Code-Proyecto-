@@ -212,4 +212,20 @@ class BriefingTest {
         assertTrue(WeatherApi.isWet(61))
         assertFalse(WeatherApi.isWet(3))
     }
+
+    @Test
+    fun `calendar events go before the tasks and unread messages near the end`() {
+        val briefing = BriefingBuilder.build(
+            input().copy(
+                calendar = listOf("On your calendar today: at 3:00 PM, Dentist."),
+                messages = "You have one unread message on WhatsApp, from Ana."
+            )
+        )
+        val lines = briefing.lines
+        val calendar = lines.indexOf("On your calendar today: at 3:00 PM, Dentist.")
+        assertEquals(lines.indexOf("You have no tasks scheduled for today.") - 1, calendar)
+        assertEquals(lines.size - 2, lines.indexOf("You have one unread message on WhatsApp, from Ana."))
+        // Sin conectores, el resumen es el de siempre.
+        assertEquals(6, BriefingBuilder.build(input()).lines.size)
+    }
 }

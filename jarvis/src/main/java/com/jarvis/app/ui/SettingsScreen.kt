@@ -206,6 +206,16 @@ fun SettingsScreen(
         }
 
         // ------------------------------------------------------------- Clima
+        // ------------------------------------------------------ Conectores
+        item(key = "calendar") {
+            SectionLabel("Connectors · Calendar")
+            CalendarSettingsCard(settings = settings, modifier = Modifier.padding(top = 8.dp))
+        }
+        item(key = "inbox") {
+            SectionLabel("Connectors · App inbox")
+            InboxSettingsCard(settings = settings, modifier = Modifier.padding(top = 8.dp))
+        }
+
         item(key = "weather") {
             SectionLabel("Weather")
             JarvisCard(padding = 12.dp, modifier = Modifier.padding(top = 8.dp)) {
@@ -689,7 +699,7 @@ private fun WakeWordCard(settings: Settings, modifier: Modifier = Modifier) {
 
 /** Una linea de la lista: ✓ listo, ✗ falta, ? no se puede saber (se ve en Ajustes de Xiaomi). */
 @Composable
-private fun WakeCheck(label: String, ok: Boolean?) {
+internal fun WakeCheck(label: String, ok: Boolean?) {
     Text(
         when (ok) {
             true -> "✓ $label"
