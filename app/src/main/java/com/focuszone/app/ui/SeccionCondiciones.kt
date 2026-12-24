@@ -50,17 +50,20 @@ import com.focuszone.app.R
 import com.focuszone.app.bloqueo.CondicionesBloqueo
 import com.focuszone.app.bloqueo.PermisosBloqueo
 import com.focuszone.app.bloqueo.ProteccionTelefono
+import com.focuszone.app.bloqueo.RevisorDormir
 import com.focuszone.app.bloqueo.UbicacionBloqueo
 import com.focuszone.app.logica.ReglasCondiciones
 import com.focuszone.app.logica.ReglasCondiciones.Condicion
 import com.focuszone.app.logica.ReglasCondiciones.EstadoLugar
 import com.focuszone.app.logica.ReglasCondiciones.Horario
 import com.focuszone.app.logica.ReglasCondiciones.Lugar
-import kotlinx.coroutines.delay
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 private val LUNES_A_VIERNES = setOf(
     DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY
@@ -79,6 +82,8 @@ fun SeccionCondiciones() {
 
     val reglas by remember { CondicionesBloqueo.observar(context) }.collectAsStateWithLifecycle()
     val estados by remember { CondicionesBloqueo.observarEstados(context) }.collectAsStateWithLifecycle()
+    val medida by UbicacionBloqueo.ultimaMedida.collectAsStateWithLifecycle()
+    var comprobando by remember { mutableStateOf(false) }
 
     // El permiso se da en una pantalla de Android: se relee al volver.
     var permisoSiempre by remember { mutableStateOf(UbicacionBloqueo.tienePermisoSiempre(context)) }
@@ -160,9 +165,27 @@ fun SeccionCondiciones() {
                 FilaCondicion(
                     condicion = c,
                     estado = estados[c.id] ?: EstadoLugar.DESCONOCIDO,
+                    medida = medida,
                     cumpleAhora = ReglasCondiciones.cumple(c, ahora, estados[c.id] ?: EstadoLugar.DESCONOCIDO),
                     onAlternar = { CondicionesBloqueo.alternar(context, c.id) },
                     onEditar = { editando = c }
+                )
+            }
+
+            if (necesitaUbicacion && permisoSiempre) {
+                TextButton(
+                    enabled = !comprobando,
+                    onClick = {
+                        comprobando = true
+                        UbicacionBloqueo.comprobarAhora(context) { comprobando = false }
+                    }
+                ) {
+                    Text(stringResource(if (comprobando) R.string.condiciones_comprobando else R.string.condiciones_comprobar))
+                }
+                Text(
+                    stringResource(R.string.condiciones_xiaomi),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colores.onSurface.copy(alpha = 0.6f)
                 )
             }
 
@@ -217,6 +240,7 @@ fun SeccionCondiciones() {
 private fun FilaCondicion(
     condicion: Condicion,
     estado: EstadoLugar,
+    medida: UbicacionBloqueo.Medida?,
     cumpleAhora: Boolean,
     onAlternar: () -> Unit,
     onEditar: () -> Unit
@@ -244,7 +268,20 @@ private fun FilaCondicion(
             }
             condicion.lugar?.let {
                 Text(
-                    "📍 " + stringResource(R.string.condiciones_radio, it.radioMetros) + " · " + textoEstado(estado),
+                    "📍 " + stringResource(R.string.condiciones_radio, it.radioMetros) + " · " + textoEstado(estado) +
+                        // Ultima medida: "a 340 m (±20 m), 14:32".
+                        (medida?.let { m ->
+                            m.distancias[condicion.id]?.let { metros ->
+                                " · " + stringResource(
+                                    R.string.lugar_distancia,
+                                    metros,
+                                    m.precisionMetros,
+                                    RevisorDormir.hora(
+                                        LocalDateTime.ofInstant(Instant.ofEpochMilli(m.cuandoMillis), ZoneId.systemDefault())
+                                    )
+                                )
+                            }
+                        } ?: ""),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colores.onSurface.copy(alpha = 0.7f)
                 )

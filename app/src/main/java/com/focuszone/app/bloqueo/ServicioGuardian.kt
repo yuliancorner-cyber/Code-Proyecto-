@@ -112,6 +112,8 @@ class ServicioGuardian : Service() {
         FiltroDns.restaurarSiHaceFalta(this)
         // Las geocercas de las reglas de lugar se borran al apagar la ubicacion: re-registrarlas.
         UbicacionBloqueo.registrarSiHaceFalta(this)
+        // Plan B por si las geocercas no avisan: mirar la ubicacion cada pocos minutos.
+        UbicacionBloqueo.comprobarSiHaceFalta(this)
         // Modo dormir: avisos, gris, No molestar, premio de la noche.
         RevisorDormir.revisar(this)
         val estado = ReglasGuardian.estado(

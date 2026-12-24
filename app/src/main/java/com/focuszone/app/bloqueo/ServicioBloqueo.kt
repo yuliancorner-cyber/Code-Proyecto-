@@ -384,6 +384,12 @@ class ServicioBloqueo : AccessibilityService() {
     private fun esperarCondiciones() {
         manejador.removeCallbacks(revisarCondiciones)
         manejador.postDelayed(revisarCondiciones, REVISION_CONDICIONES_MS)
+        // ¿Libre por estar "fuera"? Puede que la geocerca no avisara al llegar:
+        // se mira la ubicacion ya y, si resulta que estas dentro, se revisa al momento.
+        UbicacionBloqueo.comprobarSiHaceFalta(this, rapido = true) {
+            manejador.removeCallbacks(revisarCondiciones)
+            manejador.post(revisarCondiciones)
+        }
     }
 
     /** true si ahora, por sesion, modo dormir o horario/lugar, toca bloquear. */

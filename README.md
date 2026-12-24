@@ -12,7 +12,7 @@ pierdes la recompensa. Al completar la sesión ganas créditos de "tiempo de pan
 
 ---
 
-## Estado actual: versión 1.6.0 (bloqueo del inicio de Instagram)
+## Estado actual: versión 1.6.1 (lugar más fiable)
 
 Se puede usar a diario: eliges una meta, dejas el celular boca abajo, corre el
 cronómetro, y si lo levantas antes de tiempo te avisa y pierdes la recompensa.
@@ -345,6 +345,15 @@ estás fuera / sin datos*. **Sin datos cuenta como dentro** (bloquea): si no,
 apagar la ubicación sería una salida. Tras reiniciar el celular o encender la
 ubicación, el estado puede tardar unos minutos en aparecer.
 
+**Plan B (v1.6.1).** En Xiaomi las geocercas a veces no avisan al llegar, y la
+regla se quedaba en "estás fuera". Ahora, mientras una regla con lugar está en
+su horario, FocusZone además mira la ubicación **cada 4 minutos** (y al abrir
+una app bloqueada que había quedado libre) y mide la distancia al centro.
+Junto al lugar se ve la última medida: *a 340 m (±20 m), 14:32*. El botón
+**Comprobar ubicación ahora** lo hace al instante. En el borde del círculo (o con
+una medida muy imprecisa) no cambia nada, para que el estado no salte a cada
+rato. Cada medida queda en ⚙ › **Ver diagnóstico** ("Ubicación · …").
+
 Al empezar un horario o llegar al lugar, si ya estás dentro de una app
 bloqueada, FocusZone te saca en menos de 30 segundos.
 
@@ -429,9 +438,9 @@ Sin esto, HyperOS puede cortar la sesión o apagar el servicio de bloqueo.
 
 ### Pruebas automáticas
 
-La lógica de sesión, saldo, estadísticas y secciones tiene 126 pruebas que corren en el PC sin celular. En Android
+La lógica de sesión, saldo, estadísticas y secciones tiene 131 pruebas que corren en el PC sin celular. En Android
 Studio: panel izquierdo › `app/java/com.focuszone.app (test)/logica` › clic
-derecho sobre la carpeta › **Run 'Tests in logica'**. Deben salir 126 en verde.
+derecho sobre la carpeta › **Run 'Tests in logica'**. Deben salir 131 en verde.
 
 ### Si la detección es demasiado sensible (o poco)
 
@@ -486,7 +495,7 @@ app/src/main/java/com/focuszone/app/
     AdministradorDispositivo.kt Administrador del dispositivo (no se puede desinstalar)
     FiltroDns.kt               DNS privado (filtro de sitios): estado, filtro fijado y restauración
     CondicionesBloqueo.kt      Guarda las reglas de horario/lugar y si estás dentro de cada lugar
-    UbicacionBloqueo.kt        Geocercas de Google (entrar/salir de un lugar) + su receptor
+    UbicacionBloqueo.kt        Geocercas de Google + comprobación cada 4 min (plan B) + su receptor
     ModoDormir.kt              Configuración y estado del modo dormir (apps permitidas, intentos, historial)
     RevisorDormir.kt           Cada minuto: avisos, gris, No molestar, carga boca abajo y premio
     AppsInstaladas.kt          Lee las apps del menú; sugeridas y nunca-bloqueables

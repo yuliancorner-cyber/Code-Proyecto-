@@ -50,6 +50,51 @@ object ReglasCondiciones {
         val lugar: Lugar? = null
     )
 
+    // --- Comprobacion activa de la ubicacion -------------------------------
+    // Las geocercas de Google a veces no avisan al entrar (en Xiaomi, sobre
+    // todo con la app en segundo plano). Por eso, ademas, FocusZone pregunta
+    // la ubicacion cada pocos minutos y calcula la distancia al centro.
+
+    /** Mas imprecisa que esto, una ubicacion no sirve para decir "estas fuera". */
+    const val PRECISION_MAXIMA_METROS = 200
+
+    /** Para decir "fuera" hay que estar al menos este margen mas alla del radio. */
+    const val MARGEN_SALIDA_METROS = 50
+
+    /**
+     * Que dice una ubicacion medida sobre un lugar, o null si no basta para
+     * saberlo (entonces se deja lo que se sabia antes).
+     *  - Dentro del radio -> DENTRO (aunque la medida sea imprecisa: ante la
+     *    duda, se bloquea).
+     *  - Claramente lejos (mas alla del radio + la imprecision, y con una
+     *    medida decente) -> FUERA.
+     *  - En el borde -> null: evita que el estado salte a cada rato.
+     */
+    fun estadoPorDistancia(distanciaMetros: Double, precisionMetros: Double, radioMetros: Int): EstadoLugar? = when {
+        distanciaMetros <= radioMetros -> EstadoLugar.DENTRO
+        precisionMetros > PRECISION_MAXIMA_METROS -> null
+        distanciaMetros > radioMetros + maxOf(precisionMetros, MARGEN_SALIDA_METROS.toDouble()) -> EstadoLugar.FUERA
+        else -> null
+    }
+
+    /** Distancia en metros entre dos puntos del mapa (formula del haversine). */
+    fun distanciaMetros(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val radioTierra = 6_371_000.0
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLon = Math.toRadians(lon2 - lon1)
+        val a = Math.sin(dLat / 2).let { it * it } +
+            Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) * Math.sin(dLon / 2).let { it * it }
+        return 2 * radioTierra * Math.asin(Math.sqrt(a.coerceIn(0.0, 1.0)))
+    }
+
+    /**
+     * Las reglas cuyo lugar importa AHORA: encendidas, con lugar y dentro de
+     * su horario (o sin horario). Fuera del horario da igual donde estes, asi
+     * que no hace falta gastar bateria preguntando la ubicacion.
+     */
+    fun lugaresQueImportan(condiciones: List<Condicion>, ahora: LocalDateTime): List<Condicion> =
+        vigentes(condiciones).filter { c -> c.lugar != null && (c.horario?.let { enHorario(it, ahora) } ?: true) }
+
     /** Una regla sirve si tiene algo que comprobar (y, si tiene horario, algun dia). */
     fun valida(c: Condicion): Boolean =
         (c.horario != null || c.lugar != null) && (c.horario == null || c.horario.dias.isNotEmpty())

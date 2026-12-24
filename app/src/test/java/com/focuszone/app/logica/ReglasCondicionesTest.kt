@@ -123,4 +123,49 @@ class ReglasCondicionesTest {
         assertEquals(listOf(5L), ReglasCondiciones.decodificar(texto).map { it.id })
         assertTrue(ReglasCondiciones.decodificar(null).isEmpty())
     }
+
+    // --- Comprobacion activa de la ubicacion --------------------------------
+
+    @Test
+    fun distanciaEntreDosPuntos() {
+        // 0,001 grados de latitud son unos 111 m.
+        val d = ReglasCondiciones.distanciaMetros(4.6000, -74.0800, 4.6010, -74.0800)
+        assertTrue("d = $d", d in 108.0..114.0)
+        assertEquals(0.0, ReglasCondiciones.distanciaMetros(4.6, -74.08, 4.6, -74.08), 0.001)
+    }
+
+    @Test
+    fun dentroDelRadioEsDentroAunqueLaMedidaSeaMala() {
+        assertEquals(EstadoLugar.DENTRO, ReglasCondiciones.estadoPorDistancia(150.0, 20.0, 200))
+        assertEquals(EstadoLugar.DENTRO, ReglasCondiciones.estadoPorDistancia(150.0, 900.0, 200))
+    }
+
+    @Test
+    fun claramenteLejosEsFuera() {
+        assertEquals(EstadoLugar.FUERA, ReglasCondiciones.estadoPorDistancia(600.0, 30.0, 200))
+    }
+
+    @Test
+    fun enElBordeOConMedidaMalaNoSeSabe() {
+        // 230 m con radio 200: dentro del margen de 50 m.
+        assertEquals(null, ReglasCondiciones.estadoPorDistancia(230.0, 10.0, 200))
+        // 320 m pero con +-150 m de error: podria estar dentro.
+        assertEquals(null, ReglasCondiciones.estadoPorDistancia(320.0, 150.0, 200))
+        // Muy lejos pero la medida no sirve (+-500 m).
+        assertEquals(null, ReglasCondiciones.estadoPorDistancia(2000.0, 500.0, 200))
+    }
+
+    @Test
+    fun soloImportaElLugarDeReglasEnSuHorario() {
+        val lugar = Lugar(4.6, -74.08, 200)
+        val conHorario = Condicion(1, "Biblio mañanas", horario = Horario(setOf(MONDAY), 8 * 60, 12 * 60), lugar = lugar)
+        val sinHorario = Condicion(2, "Biblio", lugar = lugar)
+        val apagada = Condicion(3, "Apagada", activa = false, lugar = lugar)
+        val soloHorario = Condicion(4, "Mañanas", horario = Horario(setOf(MONDAY), 8 * 60, 12 * 60))
+        val todas = listOf(conHorario, sinHorario, apagada, soloHorario)
+        val nueve = lunes(9)
+        val tres = lunes(15)
+        assertEquals(listOf(1L, 2L), ReglasCondiciones.lugaresQueImportan(todas, nueve).map { it.id })
+        assertEquals(listOf(2L), ReglasCondiciones.lugaresQueImportan(todas, tres).map { it.id })
+    }
 }

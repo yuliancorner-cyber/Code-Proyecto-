@@ -241,6 +241,10 @@
     <string name="lugar_dentro">estás dentro</string>
     <string name="lugar_fuera">estás fuera</string>
     <string name="lugar_desconocido">sin datos (cuenta como dentro)</string>
+    <string name="lugar_distancia">a %1$d m (±%2$d m), %3$s</string>
+    <string name="condiciones_comprobar">Comprobar ubicación ahora</string>
+    <string name="condiciones_comprobando">Comprobando ubicación…</string>
+    <string name="condiciones_xiaomi">FocusZone mira tu ubicación cada pocos minutos mientras una regla con lugar está en su horario. En Xiaomi, para que funcione con la app cerrada: Info de la app › Ahorro de batería › Sin restricciones, y Ubicación › Permitir todo el tiempo.</string>
     <string name="inicio_bloqueo_libre">Fuera de horario/lugar: apps y secciones libres</string>
 
     <!-- Modo dormir (v1.5) -->
