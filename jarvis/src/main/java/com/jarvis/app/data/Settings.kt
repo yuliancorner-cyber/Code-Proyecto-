@@ -2,7 +2,6 @@ package com.jarvis.app.data
 
 import android.content.Context
 import android.content.SharedPreferences
-import com.jarvis.app.logic.CheckInLogic
 import com.jarvis.app.logic.City
 import com.jarvis.app.logic.Days
 import com.jarvis.app.logic.VoicePicker
@@ -39,10 +38,9 @@ data class Settings(
     /** Voz elegida a mano en Ajustes; "" = automatica (la mas grave y masculina). */
     val voiceName: String = "",
 
-    // Check-ins: JARVIS pregunta por tus habitos durante el dia.
+    // Check-ins: JARVIS pregunta por cada habito y paso de la rutina a SU hora
+    // (las horas viven en cada habito y cada paso, no aqui).
     val checkInsEnabled: Boolean = true,
-    /** Horas de las preguntas, en minutos desde medianoche. */
-    val checkInTimes: List<Int> = CheckInLogic.DEFAULT_TIMES,
 
     /** Idioma en que le hablas a JARVIS (dictado y ordenes de voz). */
     val voiceLanguage: String = VOICE_SPANISH,
@@ -178,10 +176,6 @@ class SettingsStore(context: Context) {
             voicePitch = prefs.getFloat("voicePitch", d.voicePitch),
             voiceName = prefs.getString("voiceName", "") ?: "",
             checkInsEnabled = prefs.getBoolean("checkInsEnabled", d.checkInsEnabled),
-            // Se guardan como texto "720,1020,1260". Sin la clave = valores por defecto.
-            checkInTimes = prefs.getString("checkInTimes", null)
-                ?.let { text -> CheckInLogic.normalize(text.split(',').mapNotNull { it.trim().toIntOrNull() }) }
-                ?: d.checkInTimes,
             voiceLanguage = prefs.getString("voiceLanguage", d.voiceLanguage) ?: d.voiceLanguage,
             wakeWordEnabled = prefs.getBoolean("wakeWordEnabled", d.wakeWordEnabled),
             wakeWordThreshold = prefs.getFloat("wakeWordThreshold", d.wakeWordThreshold),
@@ -229,7 +223,8 @@ class SettingsStore(context: Context) {
             .putFloat("voicePitch", s.voicePitch)
             .putString("voiceName", s.voiceName)
             .putBoolean("checkInsEnabled", s.checkInsEnabled)
-            .putString("checkInTimes", s.checkInTimes.joinToString(","))
+            // Las rondas fijas de la v0.8 ya no existen.
+            .remove("checkInTimes")
             .putString("voiceLanguage", s.voiceLanguage)
             .putBoolean("wakeWordEnabled", s.wakeWordEnabled)
             .putFloat("wakeWordThreshold", s.wakeWordThreshold)

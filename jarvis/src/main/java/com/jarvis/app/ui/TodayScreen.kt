@@ -340,8 +340,17 @@ fun TodayScreen(
                                     step.title,
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = if (done) TextMuted else TextPrimary,
-                                    textDecoration = if (done) TextDecoration.LineThrough else null
+                                    textDecoration = if (done) TextDecoration.LineThrough else null,
+                                    modifier = Modifier.weight(1f)
                                 )
+                                // La hora a la que JARVIS pregunta por este paso.
+                                step.askMinutes?.let { minutes ->
+                                    Text(
+                                        Formats.time(minutes, is24Hour()),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextMuted
+                                    )
+                                }
                             }
                         }
                     }

@@ -293,19 +293,23 @@ class DataFlowTest {
     }
 
     @Test
-    fun `habit reminders follow the habit`() = runBlocking {
+    fun `habit check-in times follow the habit`() = runBlocking {
+        AppGraph.settings.update { it.copy(setupDone = true) }
+        // Solo un habito con hora, para contar facil.
+        for (h in repo.habits.all()) repo.saveHabit(h.copy(askTimes = ""))
+        assertTrue(scheduledAlarms().isEmpty())
         val habit = repo.habits.all().first()
-        repo.saveHabit(habit.copy(reminderMinutes = 23 * 60 + 59))
+        repo.saveHabit(habit.copy(askTimes = "1439"))
         assertEquals(1, scheduledAlarms().size)
         val first = scheduledAlarms()[0].triggerAtMs
 
-        // Al marcarlo hoy, el siguiente aviso pasa a manana (o sigue en manana).
+        // Al marcarlo hoy, la siguiente pregunta pasa a manana (o sigue en manana).
         repo.toggleHabit(repo.habits.byId(habit.id)!!, today.toEpochDay())
         assertEquals(1, scheduledAlarms().size)
         assertTrue(scheduledAlarms()[0].triggerAtMs >= first)
 
-        repo.saveHabit(repo.habits.byId(habit.id)!!.copy(reminderMinutes = null))
-        ReminderScheduler.sync(context)
+        // Apagado en el habito ("Ask me if I did it"): nada programado.
+        repo.saveHabit(repo.habits.byId(habit.id)!!.copy(askInCheckIns = false))
         assertTrue(scheduledAlarms().isEmpty())
     }
 

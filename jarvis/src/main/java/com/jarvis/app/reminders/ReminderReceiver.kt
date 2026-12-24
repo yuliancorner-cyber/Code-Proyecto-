@@ -10,10 +10,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.jarvis.app.R
 import com.jarvis.app.data.AppGraph
-import com.jarvis.app.data.Habit
 import com.jarvis.app.data.Task
 import com.jarvis.app.logic.Formats
-import com.jarvis.app.logic.HabitStats
 import com.jarvis.app.logic.Intention
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -21,14 +19,14 @@ import java.time.LocalDate
 /**
  * Recibe tres tipos de aviso:
  *  - ACTION_REMIND: llego la hora de un recordatorio -> muestra la notificacion
- *    (o, si es una hora de check-in, empieza la ronda de preguntas).
+ *    (o, si es la hora de un habito o de un paso de la rutina, su pregunta).
  *  - ACTION_DONE:   tocaste "Done" en la notificacion -> marca la tarea/habito.
  *  - ACTION_SNOOZE: tocaste "Snooze" -> vuelve a avisar en 10 minutos.
  */
 class ReminderReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        // La direccion tiene la forma jarvis://reminder/task/12
+        // La direccion tiene la forma jarvis://reminder/task/12 (o habit/4/1260).
         val segments = intent.data?.pathSegments ?: return
         if (segments.size < 2) return
         val kind = segments[0]
@@ -60,19 +58,13 @@ class ReminderReceiver : BroadcastReceiver() {
         val repo = AppGraph.repo
         val is24 = DateFormat.is24HourFormat(context)
         when (kind) {
-            ReminderScheduler.KIND_CHECKIN -> CheckIns.startRound(context, id.toInt())
+            ReminderScheduler.KIND_HABIT, ReminderScheduler.KIND_ROUTINE -> CheckIns.ask(context, kind, id)
             ReminderScheduler.KIND_TASK -> {
                 val task = repo.tasks.byId(id)
                 if (task != null && !task.done) notifyTask(context, key, task, is24)
             }
-            ReminderScheduler.KIND_HABIT -> {
-                val habit = repo.habits.byId(id)
-                val today = LocalDate.now().toEpochDay()
-                if (habit != null && !habit.archived) {
-                    val count = repo.habits.check(id, today)?.count ?: 0
-                    if (!HabitStats.isDone(count, habit.target)) notifyHabit(context, key, habit, count, is24)
-                }
-            }
+            // Una ronda fija de la v0.8 que quedo programada: ya no existen.
+            ReminderScheduler.KIND_CHECKIN -> Unit
         }
         // Deja programado el siguiente aviso (p. ej. el del habito de manana).
         ReminderScheduler.sync(context)
@@ -98,20 +90,6 @@ class ReminderReceiver : BroadcastReceiver() {
             task.location.takeIf { it.isNotBlank() }
         ).joinToString(" · ").ifEmpty { "It's time." }
         show(context, key, task.title, summary, lines.joinToString("\n"), doneLabel = "Done")
-    }
-
-    private fun notifyHabit(context: Context, key: String, habit: Habit, count: Int, is24: Boolean) {
-        val title = listOf(habit.emoji, habit.name).filter { it.isNotBlank() }.joinToString(" ")
-        val lines = mutableListOf<String>()
-        Intention.forHabit(habit, is24).takeIf { it.isNotEmpty() }?.let { lines += it }
-        if (habit.tinyVersion.isNotBlank()) lines += "Two-minute version: ${habit.tinyVersion.trim()}"
-        val counter = habit.target > 1
-        val summary = if (counter) {
-            "$count of ${habit.target} ${habit.unit}".trim()
-        } else {
-            lines.firstOrNull() ?: "Time for your habit."
-        }
-        show(context, key, title, summary, lines.joinToString("\n"), doneLabel = if (counter) "+1" else "Done")
     }
 
     private fun show(

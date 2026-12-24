@@ -27,7 +27,7 @@ class BackupTest {
             alarmEnabled = true, alarmHour = 5, alarmMinute = 15, alarmDays = Days.WEEKDAYS,
             snoozeMinutes = 5, toneSeconds = 30, voiceEnabled = true, speechRate = 1.15f,
             voicePitch = 0.65f, voiceName = "en-gb-x-rjs-local",
-            checkInsEnabled = false, checkInTimes = listOf(600, 1290)
+            checkInsEnabled = false
         ),
         tasks = listOf(
             Task(
@@ -43,13 +43,13 @@ class BackupTest {
             Habit(
                 id = 4, name = "Water", emoji = "💧", behavior = "drink a glass", cue = Habit.CUE_STACK,
                 timeMinutes = 480, location = "kitchen", anchor = "I wake up", tinyVersion = "one sip",
-                days = Days.ALL, target = 8, unit = "glasses", reminderMinutes = 600, position = 3, archived = false,
+                days = Days.ALL, target = 8, unit = "glasses", askTimes = "600,780", position = 3, archived = false,
                 askInCheckIns = false, aiPrivate = true
             ),
             Habit(id = 5, name = "Reading")
         ),
         habitChecks = listOf(HabitCheck(4, 20773, 3), HabitCheck(5, 20772, 1)),
-        routineSteps = listOf(RoutineStep(1, "Make your bed", 0), RoutineStep(2, "Do your push-ups", 1)),
+        routineSteps = listOf(RoutineStep(1, "Make your bed", 0, askMinutes = 320), RoutineStep(2, "Do your push-ups", 1)),
         routineChecks = listOf(RoutineCheck(1, 20773)),
         notes = listOf(
             Note(
@@ -88,6 +88,18 @@ class BackupTest {
         )
         val restored = BackupCodec.decode(BackupCodec.encode(sample.copy(settings = settings))).settings
         assertEquals(settings.copy(calendarHidden = emptySet(), calendarTarget = -1), restored)
+    }
+
+    @Test
+    fun `old backups get check-in times like the database update`() {
+        val json = org.json.JSONObject(BackupCodec.encode(sample))
+        val habits = json.getJSONArray("habits")
+        for (i in 0 until habits.length()) habits.getJSONObject(i).remove("askTimes")
+        // La v0.8 guardaba el recordatorio aparte.
+        habits.getJSONObject(0).put("reminderMinutes", 480)
+        val restored = BackupCodec.decode(json.toString()).habits
+        assertEquals(listOf("480", "1260"), restored.map { it.askTimes })
+        assertTrue(restored.all { it.reminderMinutes == null && it.askInCheckIns })
     }
 
     @Test

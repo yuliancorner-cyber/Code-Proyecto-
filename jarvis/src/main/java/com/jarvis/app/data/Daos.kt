@@ -122,6 +122,9 @@ interface RoutineDao {
     @Query("SELECT * FROM routine_steps ORDER BY position, id")
     suspend fun steps(): List<RoutineStep>
 
+    @Query("SELECT * FROM routine_steps WHERE id = :id")
+    suspend fun stepById(id: Long): RoutineStep?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertStep(step: RoutineStep): Long
 

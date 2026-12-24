@@ -17,6 +17,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  *  3 - tabla "projects"; columnas "projectId" en tasks y notes; "aiPrivate"
  *      en habits. Los proyectos escritos como texto en las tareas se
  *      convierten en proyectos de verdad.
+ *  4 - cada habito tiene sus propias horas de pregunta ("askTimes") y cada
+ *      paso de la rutina la suya ("askMinutes"). Reemplaza las rondas fijas
+ *      del dia y el recordatorio de cada habito.
  *
  * Cada vez que cambian las tablas se sube [version] y se escribe una
  * "migracion" que pasa los datos de la version vieja a la nueva sin perder
@@ -29,7 +32,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RoutineStep::class, RoutineCheck::class,
         Note::class, Project::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -46,7 +49,7 @@ abstract class AppDatabase : RoomDatabase() {
         /** Abre (o crea) la base de datos. AppGraph la crea una sola vez y la comparte. */
         fun create(context: Context, name: String = NAME): AppDatabase =
             Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, name)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .addCallback(SeedCallback)
                 .build()
 
@@ -92,6 +95,31 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         /**
+         * De la 3 a la 4: horas de pregunta por habito y por paso de la rutina.
+         * Nada se pierde: un habito con recordatorio pregunta a esa hora; si no,
+         * a la hora de su plan ("at 7:00 AM"); si no, a las 9:00 PM. La rutina
+         * queda sin horas (se eligen en Today › ✎ o en Ajustes).
+         */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `habits` ADD COLUMN `askTimes` TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    "UPDATE habits SET askTimes = CAST(reminderMinutes AS TEXT), askInCheckIns = 1 " +
+                        "WHERE reminderMinutes IS NOT NULL"
+                )
+                db.execSQL(
+                    "UPDATE habits SET askTimes = CAST(timeMinutes AS TEXT) " +
+                        "WHERE askTimes = '' AND askInCheckIns = 1 AND cue = 'TIME' AND timeMinutes IS NOT NULL"
+                )
+                db.execSQL(
+                    "UPDATE habits SET askTimes = '${Seed.DEFAULT_ASK}' WHERE askTimes = '' AND askInCheckIns = 1"
+                )
+                db.execSQL("UPDATE habits SET reminderMinutes = NULL")
+                db.execSQL("ALTER TABLE `routine_steps` ADD COLUMN `askMinutes` INTEGER")
+            }
+        }
+
+        /**
          * Se ejecuta UNA sola vez, cuando la base de datos se crea (primera
          * vez que abres la app): rellena los habitos y la rutina iniciales.
          */
@@ -101,9 +129,9 @@ abstract class AppDatabase : RoomDatabase() {
                     db.execSQL(
                         "INSERT INTO habits " +
                             "(name, emoji, behavior, cue, timeMinutes, location, anchor, tinyVersion, " +
-                            "days, target, unit, reminderMinutes, position, archived) " +
-                            "VALUES (?, ?, '', 'TIME', NULL, '', '', '', 127, ?, ?, NULL, ?, 0)",
-                        arrayOf<Any>(h.name, h.emoji, h.target, h.unit, i)
+                            "days, target, unit, reminderMinutes, position, archived, askTimes) " +
+                            "VALUES (?, ?, '', 'TIME', NULL, '', '', '', 127, ?, ?, NULL, ?, 0, ?)",
+                        arrayOf<Any>(h.name, h.emoji, h.target, h.unit, i, h.askTimes)
                     )
                 }
                 Seed.ROUTINE.forEachIndexed { i, title ->
@@ -119,7 +147,16 @@ abstract class AppDatabase : RoomDatabase() {
 
 /** Datos con los que arranca la app. Todo se puede editar despues desde la app. */
 object Seed {
-    class SeedHabit(val name: String, val emoji: String, val target: Int = 1, val unit: String = "")
+    class SeedHabit(
+        val name: String,
+        val emoji: String,
+        val target: Int = 1,
+        val unit: String = "",
+        val askTimes: String = DEFAULT_ASK
+    )
+
+    /** Hora de pregunta de un habito que aun no tiene la suya: 9:00 PM. */
+    const val DEFAULT_ASK = "1260"
 
     /**
      * Los 10 habitos de la hoja "Habit Tracker May 2026", en el mismo orden.
@@ -129,7 +166,8 @@ object Seed {
         SeedHabit("Reading", "📖"),
         SeedHabit("Go to Sleep early", "😴"),
         SeedHabit("Diary", "📓"),
-        SeedHabit("Water", "💧", target = 8, unit = "glasses"),
+        // El agua se pregunta varias veces: 10 AM, 1 PM, 4 PM y 7 PM.
+        SeedHabit("Water", "💧", target = 8, unit = "glasses", askTimes = "600,780,960,1140"),
         SeedHabit("Skincare", "🧼"),
         SeedHabit("Stop Watching Porn", "🍆"),
         SeedHabit("Social Media Limit", "✋"),

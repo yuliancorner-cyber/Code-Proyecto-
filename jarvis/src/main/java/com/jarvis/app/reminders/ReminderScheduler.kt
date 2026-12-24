@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import com.jarvis.app.data.AppGraph
 import com.jarvis.app.logic.CheckInLogic
+import com.jarvis.app.logic.Days
 import com.jarvis.app.logic.HabitReminders
 import com.jarvis.app.logic.HabitStats
 import com.jarvis.app.logic.TaskLists
@@ -24,13 +25,15 @@ import java.time.ZoneId
  *
  * Estrategia simple y robusta: [sync] se llama despues de CUALQUIER cambio
  * (y al encender el celular) y deja programado exactamente lo que toca:
- * un aviso por cada tarea con recordatorio pendiente, por cada habito con
- * hora de aviso y por cada hora de check-in. Lo que ya no toca se cancela.
+ * un aviso por cada tarea con recordatorio pendiente, y una pregunta por cada
+ * hora de cada habito y de cada paso de la rutina. Lo que ya no toca se cancela.
  */
 object ReminderScheduler {
     const val ACTION_REMIND = "com.jarvis.app.action.REMIND"
     const val KIND_TASK = "task"
-    const val KIND_HABIT = "habit"
+    const val KIND_HABIT = CheckInLogic.KIND_HABIT
+    const val KIND_ROUTINE = CheckInLogic.KIND_ROUTINE
+    /** Las rondas fijas de la v0.8 (12:00, 5:00 PM, 9:00 PM): ya no se usan. */
     const val KIND_CHECKIN = "checkin"
 
     private const val PREFS = "reminders"
@@ -57,21 +60,28 @@ object ReminderScheduler {
                 }
             }
 
-            val checksToday = repo.habits.allChecks().filter { it.date == today }.associateBy { it.habitId }
-            for (habit in repo.habits.all()) {
-                val minutes = habit.reminderMinutes ?: continue
-                if (habit.archived) continue
-                val doneToday = HabitStats.isDone(checksToday[habit.id]?.count ?: 0, habit.target)
-                val at = HabitReminders.next(habit.days, minutes, doneToday, now) ?: continue
-                wanted["$KIND_HABIT/${habit.id}"] = at.atZone(zone).toInstant().toEpochMilli()
-            }
-
-            // Rondas de check-in: una alarma por cada hora elegida ("checkin/720" = 12:00).
+            // Preguntas: una alarma por cada hora de cada habito ("habit/4/1260")
+            // y de cada paso de la rutina ("routine/2/320").
             val settings = AppGraph.settings.value
             if (settings.checkInsEnabled && settings.setupDone) {
-                for (minutes in CheckInLogic.normalize(settings.checkInTimes)) {
-                    val at = CheckInLogic.nextOccurrence(minutes, now)
-                    wanted["$KIND_CHECKIN/$minutes"] = at.atZone(zone).toInstant().toEpochMilli()
+                val skipped = CheckIns.skippedToday(app)
+                val checksToday = repo.habits.allChecks().filter { it.date == today }.associateBy { it.habitId }
+                for (habit in repo.habits.all()) {
+                    if (habit.archived) continue
+                    val doneToday = HabitStats.isDone(checksToday[habit.id]?.count ?: 0, habit.target) ||
+                        CheckInLogic.habitKey(habit.id) in skipped
+                    for (minutes in CheckInLogic.times(habit)) {
+                        val at = HabitReminders.next(habit.days, minutes, doneToday, now) ?: continue
+                        wanted["$KIND_HABIT/${habit.id}/$minutes"] = at.atZone(zone).toInstant().toEpochMilli()
+                    }
+                }
+                val stepsDone = repo.routine.allChecks().filter { it.date == today }.map { it.stepId }.toSet()
+                for (step in repo.routine.steps()) {
+                    val doneToday = step.id in stepsDone || CheckInLogic.stepKey(step.id) in skipped
+                    for (minutes in CheckInLogic.times(step)) {
+                        val at = HabitReminders.next(Days.ALL, minutes, doneToday, now) ?: continue
+                        wanted["$KIND_ROUTINE/${step.id}/$minutes"] = at.atZone(zone).toInstant().toEpochMilli()
+                    }
                 }
             }
 
@@ -87,6 +97,19 @@ object ReminderScheduler {
             }
             prefs.edit().putStringSet(KEY_SCHEDULED, wanted.keys.toSet()).apply()
         }
+    }
+
+    /**
+     * "Later" en una pregunta: la repite dentro de [minutes], solo si eso
+     * sigue siendo hoy (aparte de lo que programe sync).
+     */
+    fun later(context: Context, kind: String, id: Long, minutes: Int) {
+        val now = LocalDateTime.now()
+        val at = now.plusMinutes(minutes.toLong())
+        if (at.toLocalDate() != now.toLocalDate()) return
+        val app = context.applicationContext
+        val millis = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        setExact(app.getSystemService(AlarmManager::class.java), millis, pendingIntent(app, "$kind/$id/later"))
     }
 
     /** Posponer: vuelve a avisar dentro de [minutes] (aparte de lo que programe sync). */

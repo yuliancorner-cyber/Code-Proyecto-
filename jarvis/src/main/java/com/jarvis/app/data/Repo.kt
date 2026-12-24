@@ -2,6 +2,7 @@ package com.jarvis.app.data
 
 import android.content.Context
 import androidx.room.withTransaction
+import com.jarvis.app.logic.CheckInLogic
 import com.jarvis.app.logic.HabitStats
 import com.jarvis.app.logic.NoteCategory
 import com.jarvis.app.logic.ProjectStatus
@@ -162,21 +163,51 @@ class Repo(private val context: Context, private val db: AppDatabase) {
 
     // ------------------------------------------------- Rutina de la manana
 
-    suspend fun setRoutineDone(stepId: Long, date: Long, done: Boolean) {
+    /**
+     * Marca (o desmarca) un paso de la rutina ese dia.
+     * @param refreshCheckIn si su pregunta esta en pantalla, quitarla.
+     */
+    suspend fun setRoutineDone(stepId: Long, date: Long, done: Boolean, refreshCheckIn: Boolean = true) {
         if (done) routine.putCheck(RoutineCheck(stepId, date)) else routine.deleteCheck(stepId, date)
+        syncReminders()
+        if (refreshCheckIn) CheckIns.refreshIfShowing(context)
     }
 
-    suspend fun addRoutineStep(title: String) {
+    suspend fun addRoutineStep(title: String, askMinutes: Int? = null) {
         if (title.isBlank()) return
-        routine.insertStep(RoutineStep(title = title.trim(), position = routine.nextPosition()))
+        routine.insertStep(RoutineStep(title = title.trim(), position = routine.nextPosition(), askMinutes = askMinutes))
+        if (askMinutes != null) syncReminders()
+    }
+
+    /** La hora a la que JARVIS pregunta por este paso (null = no pregunta). */
+    suspend fun setRoutineAskTime(stepId: Long, minutes: Int?) {
+        val step = routine.stepById(stepId) ?: return
+        routine.updateSteps(listOf(step.copy(askMinutes = minutes)))
+        syncReminders()
+        CheckIns.refreshIfShowing(context)
+    }
+
+    /** Las horas a las que JARVIS pregunta por este habito (vacio = no pregunta). */
+    suspend fun setHabitAskTimes(habitId: Long, times: List<Int>) {
+        val habit = habits.byId(habitId) ?: return
+        val normalized = CheckInLogic.normalize(times)
+        habits.update(habit.copy(askTimes = CheckInLogic.format(normalized), askInCheckIns = normalized.isNotEmpty()))
+        syncReminders()
+        CheckIns.refreshIfShowing(context)
     }
 
     suspend fun renameRoutineStep(step: RoutineStep, title: String) {
         if (title.isBlank()) return
-        routine.updateSteps(listOf(step.copy(title = title.trim())))
+        // Se relee: la hora pudo cambiar mientras escribias.
+        val current = routine.stepById(step.id) ?: return
+        routine.updateSteps(listOf(current.copy(title = title.trim())))
     }
 
-    suspend fun deleteRoutineStep(id: Long) = routine.deleteStep(id)
+    suspend fun deleteRoutineStep(id: Long) {
+        routine.deleteStep(id)
+        syncReminders()
+        CheckIns.refreshIfShowing(context)
+    }
 
     suspend fun moveRoutineStep(id: Long, delta: Int) {
         val list = routine.steps().toMutableList()

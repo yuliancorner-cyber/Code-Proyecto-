@@ -102,12 +102,15 @@ data class Habit(
     /** Veces al dia para darlo por hecho (1 = casilla normal; agua = 8 vasos). */
     val target: Int = 1,
     val unit: String = "",
-    /** Hora del recordatorio diario (minutos). null = sin recordatorio. */
+    /**
+     * Antiguo recordatorio diario (hasta la v0.8). Desde la v0.8.1 se usa
+     * [askTimes]: la migracion a la version 4 copia aqui su hora y deja esto en null.
+     */
     val reminderMinutes: Int? = null,
     val position: Int = 0,
     val archived: Boolean = false,
     /**
-     * Si JARVIS pregunta por este habito en los check-ins del dia.
+     * Si JARVIS pregunta por este habito (a las horas de [askTimes]).
      * Columna nueva en la version 2 de la base de datos (ver AppDatabase).
      */
     @ColumnInfo(defaultValue = "1")
@@ -116,7 +119,15 @@ data class Habit(
      * Privado: nunca se envia a la IA (version 3 de la base de datos).
      */
     @ColumnInfo(defaultValue = "0")
-    val aiPrivate: Boolean = false
+    val aiPrivate: Boolean = false,
+    /**
+     * A que horas pregunta JARVIS "¿lo hiciste?": minutos separados por comas
+     * ("1260" = 9:00 PM; el agua puede tener varias: "600,780,960").
+     * Vacio = nunca pregunta. Version 4 de la base de datos.
+     * Se lee con [com.jarvis.app.logic.CheckInLogic.times].
+     */
+    @ColumnInfo(defaultValue = "''")
+    val askTimes: String = ""
 ) {
     companion object {
         const val CUE_TIME = "TIME"
@@ -148,7 +159,9 @@ data class HabitCheck(
 data class RoutineStep(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
-    val position: Int = 0
+    val position: Int = 0,
+    /** Hora a la que JARVIS pregunta si lo hiciste (minutos), o null. Version 4. */
+    val askMinutes: Int? = null
 )
 
 /** El paso [stepId] de la rutina se hizo el dia [date]. */

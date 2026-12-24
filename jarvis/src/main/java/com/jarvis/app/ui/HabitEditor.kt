@@ -13,7 +13,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.FilterChip
@@ -38,6 +37,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.jarvis.app.data.AppGraph
 import com.jarvis.app.data.Habit
+import com.jarvis.app.logic.CheckInLogic
 import com.jarvis.app.logic.Days
 import com.jarvis.app.logic.Formats
 import com.jarvis.app.logic.Intention
@@ -64,7 +64,8 @@ import com.jarvis.app.ui.theme.TextSecondary
 @Composable
 fun HabitEditorScreen(habitId: Long?, onClose: () -> Unit) {
     var loaded by remember { mutableStateOf(habitId == null) }
-    var habit by remember { mutableStateOf(Habit(name = "")) }
+    // Un habito nuevo pregunta a las 9:00 PM (se cambia abajo, en Check-in).
+    var habit by remember { mutableStateOf(Habit(name = "", askTimes = CheckInLogic.format(listOf(CheckInLogic.DEFAULT_MINUTES)))) }
 
     LaunchedEffect(habitId) {
         if (habitId != null) {
@@ -79,7 +80,6 @@ fun HabitEditorScreen(habitId: Long?, onClose: () -> Unit) {
 
     val is24 = is24Hour()
     var showTime by remember { mutableStateOf(false) }
-    var showReminderTime by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
     fun save() {
@@ -88,7 +88,9 @@ fun HabitEditorScreen(habitId: Long?, onClose: () -> Unit) {
             emoji = habit.emoji.trim(),
             // Sin ningun dia marcado no tocaria nunca: se deja diario.
             days = if (habit.days and Days.ALL == 0) Days.ALL else habit.days,
-            target = habit.target.coerceIn(1, 99)
+            target = habit.target.coerceIn(1, 99),
+            // El recordatorio antiguo ya no se usa: ahora son las horas de Check-in.
+            reminderMinutes = null
         )
         launchAction { AppGraph.repo.saveHabit(toSave) }
         onClose()
@@ -236,41 +238,32 @@ fun HabitEditorScreen(habitId: Long?, onClose: () -> Unit) {
             }
         }
 
-        FieldLabel("Reminders")
+        FieldLabel("Check-in")
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Ask me in check-ins", style = MaterialTheme.typography.bodyLarge, color = TextPrimary)
+                Text("Ask me if I did it", style = MaterialTheme.typography.bodyLarge, color = TextPrimary)
                 Text(
-                    "JARVIS asks about it during the day if it isn't checked yet",
+                    "At each time, a notification asks only about this habit: Yes, Not today or Later",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
                 )
             }
             Switch(
                 checked = habit.askInCheckIns,
-                onCheckedChange = { habit = habit.copy(askInCheckIns = it) }
-            )
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Remind me every scheduled day",
-                style = MaterialTheme.typography.bodyLarge,
-                color = TextPrimary,
-                modifier = Modifier.weight(1f)
-            )
-            Switch(
-                checked = habit.reminderMinutes != null,
                 onCheckedChange = { on ->
-                    habit = habit.copy(reminderMinutes = if (on) habit.timeMinutes ?: (20 * 60) else null)
+                    // Al encenderlo sin horas se propone la del plan (o las 9:00 PM).
+                    val times = CheckInLogic.parse(habit.askTimes).ifEmpty {
+                        listOf(habit.timeMinutes ?: CheckInLogic.DEFAULT_MINUTES)
+                    }
+                    habit = habit.copy(askInCheckIns = on, askTimes = if (on) CheckInLogic.format(times) else habit.askTimes)
                 }
             )
         }
-        if (habit.reminderMinutes != null) {
-            ValueRow(
-                label = "Reminder time",
-                value = Formats.time(habit.reminderMinutes ?: 0, is24),
-                icon = Icons.Rounded.Notifications,
-                onClick = { showReminderTime = true }
+        if (habit.askInCheckIns) {
+            AskTimesEditor(
+                times = CheckInLogic.parse(habit.askTimes),
+                onChange = { habit = habit.copy(askTimes = CheckInLogic.format(it)) },
+                suggested = habit.timeMinutes ?: CheckInLogic.DEFAULT_MINUTES
             )
         }
 
@@ -319,16 +312,6 @@ fun HabitEditorScreen(habitId: Long?, onClose: () -> Unit) {
                 habit = habit.copy(timeMinutes = null)
                 showTime = false
             }
-        )
-    }
-    if (showReminderTime) {
-        TimeDialog(
-            initialMinutes = habit.reminderMinutes ?: (20 * 60),
-            onConfirm = {
-                habit = habit.copy(reminderMinutes = it)
-                showReminderTime = false
-            },
-            onDismiss = { showReminderTime = false }
         )
     }
     if (confirmDelete && habitId != null) {

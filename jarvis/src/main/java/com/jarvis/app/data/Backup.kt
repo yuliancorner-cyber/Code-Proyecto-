@@ -42,6 +42,7 @@ object BackupCodec {
         }))
         root.put("routineSteps", JSONArray(data.routineSteps.map {
             JSONObject().put("id", it.id).put("title", it.title).put("position", it.position)
+                .putOpt("askMinutes", it.askMinutes)
         }))
         root.put("routineChecks", JSONArray(data.routineChecks.map {
             JSONObject().put("stepId", it.stepId).put("date", it.date)
@@ -81,7 +82,7 @@ object BackupCodec {
                 HabitCheck(it.getLong("habitId"), it.getLong("date"), it.optInt("count", 1))
             },
             routineSteps = root.getJSONArray("routineSteps").objects().map {
-                RoutineStep(it.getLong("id"), it.getString("title"), it.optInt("position", 0))
+                RoutineStep(it.getLong("id"), it.getString("title"), it.optInt("position", 0), it.intOrNull("askMinutes"))
             },
             routineChecks = root.getJSONArray("routineChecks").objects().map {
                 RoutineCheck(it.getLong("stepId"), it.getLong("date"))
@@ -117,7 +118,6 @@ object BackupCodec {
         .put("voicePitch", s.voicePitch.toDouble())
         .put("voiceName", s.voiceName)
         .put("checkInsEnabled", s.checkInsEnabled)
-        .put("checkInTimes", JSONArray(s.checkInTimes))
         .put("voiceLanguage", s.voiceLanguage)
         .put("wakeWordEnabled", s.wakeWordEnabled)
         .put("wakeWordThreshold", s.wakeWordThreshold.toDouble())
@@ -170,9 +170,6 @@ object BackupCodec {
             voicePitch = o.optDouble("voicePitch", d.voicePitch.toDouble()).toFloat(),
             voiceName = o.optString("voiceName", ""),
             checkInsEnabled = o.optBoolean("checkInsEnabled", d.checkInsEnabled),
-            checkInTimes = o.optJSONArray("checkInTimes")
-                ?.let { arr -> CheckInLogic.normalize((0 until arr.length()).map { arr.getInt(it) }) }
-                ?: d.checkInTimes,
             voiceLanguage = o.optString("voiceLanguage", d.voiceLanguage),
             wakeWordEnabled = o.optBoolean("wakeWordEnabled", d.wakeWordEnabled),
             wakeWordThreshold = o.optDouble("wakeWordThreshold", d.wakeWordThreshold.toDouble()).toFloat(),
@@ -261,31 +258,39 @@ object BackupCodec {
         .put("days", h.days)
         .put("target", h.target)
         .put("unit", h.unit)
-        .putOpt("reminderMinutes", h.reminderMinutes)
         .put("position", h.position)
         .put("archived", h.archived)
         .put("askInCheckIns", h.askInCheckIns)
         .put("aiPrivate", h.aiPrivate)
+        .put("askTimes", JSONArray(CheckInLogic.parse(h.askTimes)))
 
-    private fun habit(o: JSONObject): Habit = Habit(
-        id = o.getLong("id"),
-        name = o.getString("name"),
-        emoji = o.optString("emoji", ""),
-        behavior = o.optString("behavior", ""),
-        cue = o.optString("cue", Habit.CUE_TIME),
-        timeMinutes = o.intOrNull("timeMinutes"),
-        location = o.optString("location", ""),
-        anchor = o.optString("anchor", ""),
-        tinyVersion = o.optString("tinyVersion", ""),
-        days = o.optInt("days", 127),
-        target = o.optInt("target", 1),
-        unit = o.optString("unit", ""),
-        reminderMinutes = o.intOrNull("reminderMinutes"),
-        position = o.optInt("position", 0),
-        archived = o.optBoolean("archived", false),
-        askInCheckIns = o.optBoolean("askInCheckIns", true),
-        aiPrivate = o.optBoolean("aiPrivate", false)
-    )
+    private fun habit(o: JSONObject): Habit {
+        val askInCheckIns = o.optBoolean("askInCheckIns", true)
+        val reminder = o.intOrNull("reminderMinutes")
+        // Copias anteriores a la v0.8.1: sin horas propias, se calculan como en la migracion.
+        val askTimes = o.optJSONArray("askTimes")
+            ?.let { arr -> CheckInLogic.format((0 until arr.length()).map { arr.optInt(it, -1) }) }
+            ?: CheckInLogic.legacyTimes(askInCheckIns, reminder, o.optString("cue", Habit.CUE_TIME), o.intOrNull("timeMinutes"))
+        return Habit(
+            id = o.getLong("id"),
+            name = o.getString("name"),
+            emoji = o.optString("emoji", ""),
+            behavior = o.optString("behavior", ""),
+            cue = o.optString("cue", Habit.CUE_TIME),
+            timeMinutes = o.intOrNull("timeMinutes"),
+            location = o.optString("location", ""),
+            anchor = o.optString("anchor", ""),
+            tinyVersion = o.optString("tinyVersion", ""),
+            days = o.optInt("days", 127),
+            target = o.optInt("target", 1),
+            unit = o.optString("unit", ""),
+            position = o.optInt("position", 0),
+            archived = o.optBoolean("archived", false),
+            askInCheckIns = askInCheckIns || reminder != null,
+            aiPrivate = o.optBoolean("aiPrivate", false),
+            askTimes = askTimes
+        )
+    }
 
     private fun note(n: Note): JSONObject = JSONObject()
         .put("id", n.id)

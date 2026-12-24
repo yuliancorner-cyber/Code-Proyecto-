@@ -9,7 +9,7 @@ La app está **en inglés**, con tema negro AMOLED y acento cian.
 - **Internet:** para el clima (Open-Meteo, sin clave y sin GPS), para descargar un
   modelo de IA si lo pides, y para la IA en la nube **solo si la activas**. Todo lo
   demás vive en el celular.
-- **Versión actual:** 0.8.0
+- **Versión actual:** 0.8.1
 
 ## Qué hace
 
@@ -17,7 +17,7 @@ La app está **en inglés**, con tema negro AMOLED y acento cian.
 |---|---|
 | **Today** | Saludo, % de avance del día, clima de tu ciudad, botón para oír el resumen, **tu calendario de hoy** y **mensajes sin leer** (v0.8), rutina de la mañana, tareas de hoy (y atrasadas), hábitos de hoy, y **+** para captura rápida |
 | **Tasks** | Tareas con *intención de implementación* (James Clear): qué, **cuándo** y **dónde**; primer paso de dos minutos, prioridad, proyecto, repetición, recordatorio y pasos |
-| **Habits** | La cuadrícula mensual de tu hoja de cálculo (hábitos × días, con `Count`, `%` y `% del día`), rachas, aviso *"never miss twice"*, meta diaria (agua: 8 vasos) y recordatorios |
+| **Habits** | La cuadrícula mensual de tu hoja de cálculo (hábitos × días, con `Count`, `%` y `% del día`), rachas, aviso *"never miss twice"*, meta diaria (agua: 8 vasos) y **la hora a la que JARVIS te pregunta por cada uno** |
 | **Brain** | Notas del "segundo cerebro": bandeja de entrada (Inbox, que también junta **los mensajes de WhatsApp, Gmail, Telegram…** desde la v0.8) + categorías PARA (Projects, Areas, Resources, Archive), búsqueda, fijar, convertir una nota en tarea, y la lista de **Projects** |
 | **Settings** | Nombre, IA, **conectores** (calendario y bandeja de apps), ciudad, alarma, voz, check-ins, captura rápida, "Hey Jarvis", rutina, permisos del celular y copia de seguridad |
 
@@ -39,29 +39,40 @@ apaga en 10 minutos se detiene sola y deja una notificación.
 
 Los hábitos del resumen se dicen solo como cantidad ("10 habits"), no por nombre.
 
-**Check-ins de hábitos (v0.2):** a las **12:00 PM, 5:00 PM y 9:00 PM** (editables)
-llega una notificación que pregunta, uno por uno, por los hábitos que aún no
-marcaste hoy. Respondes ahí mismo, sin abrir la app, y se llena la cuadrícula:
+**Check-ins: cada hábito y cada paso de la rutina a su hora (v0.8.1).** Cada
+hábito tiene **su propia hora** (o varias, como el agua) y cada paso de la rutina
+de la mañana también. A esa hora llega una notificación que pregunta **solo por
+eso** (*"Did you read 10 pages today?"*, *"Did you make your bed?"*). Respondes ahí
+mismo, sin abrir la app, y se llena la cuadrícula o la rutina:
 
 | Botón | Qué hace |
 |---|---|
-| **Yes** | Lo marca como hecho y pasa al siguiente |
+| **Yes** | Lo marca como hecho (sale un mensaje corto que se va solo) |
 | **Not today** | No lo vuelve a preguntar hoy (queda sin marcar) |
-| **Later** | Lo pregunta en la próxima ronda |
+| **Later** | Lo vuelve a preguntar en 1 hora |
 | **+1** / **All 8** | Para hábitos con contador (agua): suma uno o lo completa |
 
-- Un hábito con hora en su plan (p. ej. *read 10 pages at 9:00 PM*) no se pregunta
-  antes de esa hora. La última ronda del día pregunta por todo lo pendiente.
-- Al terminar sale un resumen corto (*"All caught up · 10 of 10"*) que se va solo.
-- Si marcas algo desde la app, la pregunta abierta se actualiza sola.
-- **Settings › Habit check-ins:** encender/apagar, cambiar, añadir o quitar horas,
-  y **Check in now** para probarlo al momento.
-- En cada hábito (pestaña Habits › tocar el hábito) puedes apagar **Ask me in check-ins**.
+**Dónde se eligen las horas:**
+- **Un hábito:** pestaña *Habits* › tocar el hábito › **Check-in** › *Ask at…*
+  (toca la hora para cambiarla, ✕ para quitarla, *Add another time* para otra más).
+  El interruptor *Ask me if I did it* lo apaga sin borrar sus horas.
+- **Un paso de la rutina:** *Today* › ✎ (junto a *Morning routine*) › debajo de cada
+  paso, **Set a time to ask**. *Clear* quita la hora. En Today se ve la hora al lado.
+- **Todo de un vistazo:** *Settings › Check-ins* muestra la rutina y los hábitos con
+  sus horas; toca cualquiera para cambiarla. *Not asked* = no tiene hora.
+
+- Al actualizar desde la v0.8: cada hábito queda con la hora de su recordatorio, o
+  la de su plan (*at 7:00 AM*), o a las **9:00 PM**. La rutina queda sin horas.
+  Ya no existen las rondas fijas (12, 5 y 9) que preguntaban por todos a la vez.
+- Si no respondes, la pregunta se queda en la cortina hasta que lo hagas.
+- Si lo marcas desde la app, su pregunta desaparece sola.
+- **Check in now** (Settings › Check-ins) pregunta ya por todo lo que pasó su hora
+  y sigue sin marcar. Si no hay nada, te dice qué viene después.
 - Con el celular bloqueado, si ocultas el contenido sensible en Ajustes, solo se ve
-  *"Habit check-in"*, nunca el nombre del hábito.
+  *"Habit check-in"* o *"Morning routine"*, nunca el nombre.
 - **Xiaomi:** para que la pregunta aparezca flotando arriba de la pantalla, en
   *Ajustes › Notificaciones › JARVIS Dev* activa **Notificaciones flotantes**
-  (en el canal *Habit check-ins*).
+  (en el canal *Check-ins*).
 
 ## Proyectos (v0.3)
 
@@ -353,15 +364,15 @@ JARVIS usa el motor de texto a voz del celular. Para que suene bien:
 elijas (Drive, Descargas…). **Import** reemplaza TODO lo que haya por el contenido
 del archivo. No hay sincronización en la nube: haz una copia de vez en cuando.
 
-## Pruebas automáticas (301)
+## Pruebas automáticas (305)
 
 Corren en el PC, sin celular. En Android Studio: panel izquierdo ›
 `jarvis/kotlin+java/com.jarvis.app (test)` › clic derecho › **Run 'Tests in…'**.
 
 | Carpeta | Qué prueba |
 |---|---|
-| `logic/` (179) | Próxima alarma, repeticiones, intenciones, rachas y porcentajes, listas de tareas, proyectos, el texto del resumen, lectura del clima, elección de voz, voz sin silencios entre frases, check-ins, órdenes de voz (español e inglés, frases naturales y repetidas), lo que se le pasa a la IA, copia de seguridad, el calendario (horas, días completos, qué se dice) y la bandeja (mensajes de chat y correo, repetidos, grupos, qué apps, resumen) |
-| `android/` (90) | Con un Android simulado (Robolectric): base de datos y acciones, el calendario (con un calendario falso: filtros, crear y deshacer eventos) y la bandeja (notificaciones de WhatsApp y Gmail construidas como las de verdad, responder, marcar leído, pantallas de Brain › Inbox, el chat, Today y Ajustes), lo que queda programado en AlarmManager, la alarma de principio a fin, los check-ins, la captura rápida y la pantalla de voz, "Hey Jarvis" (ventana, bloqueo, Xiaomi y respaldo por voz), el chat con la IA (con servidores falsos): acciones con Undo y respaldo entre modelos y servicios, la actualización de la base de datos sin perder datos, y un recorrido por las pantallas |
+| `logic/` (178) | Próxima alarma, repeticiones, intenciones, rachas y porcentajes, listas de tareas, proyectos, el texto del resumen, lectura del clima, elección de voz, voz sin silencios entre frases, check-ins (cada hábito y paso a su hora, qué está pendiente, cómo se pregunta), órdenes de voz (español e inglés, frases naturales y repetidas), lo que se le pasa a la IA, copia de seguridad, el calendario (horas, días completos, qué se dice) y la bandeja (mensajes de chat y correo, repetidos, grupos, qué apps, resumen) |
+| `android/` (95) | Con un Android simulado (Robolectric): base de datos y acciones, el calendario (con un calendario falso: filtros, crear y deshacer eventos) y la bandeja (notificaciones de WhatsApp y Gmail construidas como las de verdad, responder, marcar leído, pantallas de Brain › Inbox, el chat, Today y Ajustes), lo que queda programado en AlarmManager, la alarma de principio a fin, los check-ins (una pregunta por hábito o paso a su hora, botones, *Later* en una hora, pantallas para elegir las horas), la captura rápida y la pantalla de voz, "Hey Jarvis" (ventana, bloqueo, Xiaomi y respaldo por voz), el chat con la IA (con servidores falsos): acciones con Undo y respaldo entre modelos y servicios, la actualización de la base de datos sin perder datos, y un recorrido por las pantallas |
 | `ai/` (19) | Elegir modelo y respaldos, leer las acciones de la IA, limpiar las respuestas, errores de la nube (clave mala, límite gratis, sin internet) |
 | `capture/` (6) | Las cuentas del orbe animado (volumen, pulsos de cada palabra, ondas) |
 | `voice/` (7) | El detector de "Hey Jarvis" con audio real, y cómo se muestra JARVIS según los permisos |
@@ -392,7 +403,7 @@ jarvis/src/main/java/com/jarvis/app/
     Briefing.kt                     El texto que JARVIS dice por la mañana
     Weather.kt                      Direcciones y lectura de Open-Meteo
     Voices.kt                       Elegir la voz grave y masculina
-    CheckIns.kt                     Qué hábitos preguntar en cada check-in y cómo
+    CheckIns.kt                     Horas de cada hábito y paso, qué preguntar y cómo
     Projects.kt                     Avance, siguiente acción y fechas de los proyectos
     VoiceCommands.kt, DateParser.kt Entender "agrega a tareas… mañana a las 3"
     AiContext.kt                    El resumen de tus datos que lee la IA (y reglas de idioma)
@@ -417,7 +428,7 @@ jarvis/src/main/java/com/jarvis/app/
     BriefingLoader.kt               Junta clima + rutina + tareas + hábitos de hoy
     AlarmReceiver.kt, BootReceiver.kt, AlarmState.kt
   reminders/                      Recordatorios de tareas y hábitos (notificaciones)
-    CheckIns.kt                     Las preguntas del día y sus botones (Yes / Not today / Later)
+    CheckIns.kt                     Cada pregunta a su hora y sus botones (Yes / Not today / Later)
   capture/                        Captura rápida
     CaptureActivity.kt              La ventanita para escribir, y la pantalla de voz
     VoiceOrb.kt                     El orbe animado (ondas y anillos) de la pantalla de voz
@@ -438,7 +449,7 @@ jarvis/src/main/java/com/jarvis/app/
     JarvisRoot.kt                   Navegación: pestañas y editores
     TodayScreen.kt, TasksScreen.kt, TaskEditor.kt, HabitsScreen.kt, HabitEditor.kt,
     BrainScreen.kt, ProjectsScreen.kt, SettingsScreen.kt, SetupScreen.kt, RoutineEditor.kt,
-    AskScreen.kt, AiSettings.kt, CalendarUi.kt, InboxUi.kt
+    AskScreen.kt, AiSettings.kt, CalendarUi.kt, InboxUi.kt, CheckInUi.kt
     components/, theme/             Piezas comunes, colores y tipografía
 ```
 
@@ -474,7 +485,7 @@ No pide ubicación, cámara ni contactos. Para poner el nombre de cada app en la
 | Fase | Qué incluye | Estado |
 |---|---|---|
 | 1 | Tareas, hábitos, rutina, alarma con voz y clima, recordatorios, copia de seguridad | ✅ Hecho (falta probar en el celular) |
-| 1.1 | Check-ins: JARVIS pregunta por tus hábitos durante el día y respondes desde la notificación | ✅ Hecho (v0.2) |
+| 1.1 | Check-ins: JARVIS pregunta por tus hábitos durante el día y respondes desde la notificación | ✅ Hecho (v0.2); cada hábito y paso de la rutina a su hora (v0.8.1) |
 | 2 | Notas tipo segundo cerebro (bandeja + PARA + búsqueda) | ✅ Básico hecho |
 | 2.1 | Proyectos con avance, fecha límite y siguiente acción | ✅ Hecho (v0.3) |
 | 2.2 | Captura rápida: widget, panel rápido, atajos, compartir y voz | ✅ Hecho (v0.4) |

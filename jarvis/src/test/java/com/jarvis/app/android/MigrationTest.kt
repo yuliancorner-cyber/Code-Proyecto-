@@ -37,7 +37,7 @@ class MigrationTest {
     )
 
     @Test
-    fun `updating from version 1 keeps habits, checkmarks, tasks and notes, and converts projects`() = runBlocking {
+    fun `updating from version 1 keeps habits, checkmarks, tasks and notes, converts projects and check-in times`() = runBlocking {
         val name = "migration-test.db"
         val file = context.getDatabasePath(name)
         file.parentFile?.mkdirs()
@@ -51,6 +51,11 @@ class MigrationTest {
                 "INSERT INTO habits (id, name, emoji, behavior, cue, timeMinutes, location, anchor, tinyVersion, days, target, unit, reminderMinutes, position, archived) " +
                     "VALUES (4, 'Water', '💧', '', 'TIME', NULL, '', '', '', 127, 8, 'glasses', 600, 3, 0)"
             )
+            db.execSQL(
+                "INSERT INTO habits (id, name, emoji, behavior, cue, timeMinutes, location, anchor, tinyVersion, days, target, unit, reminderMinutes, position, archived) " +
+                    "VALUES (5, 'Diary', '📓', '', 'STACK', 600, '', 'I brush my teeth', '', 127, 1, '', NULL, 4, 0)"
+            )
+            db.execSQL("INSERT INTO routine_steps (id, title, position) VALUES (1, 'Make your bed', 0)")
             db.execSQL("INSERT INTO habit_checks (habitId, date, count) VALUES (1, 20773, 1), (4, 20773, 5)")
             db.execSQL(
                 "INSERT INTO tasks (id, title, notes, dueDate, dueMinutes, location, firstStep, priority, project, repeat, repeatDays, reminderBefore, done, doneAt, spawnedId, createdAt) " +
@@ -66,10 +71,14 @@ class MigrationTest {
         val db = AppDatabase.create(context, name)
         try {
             val habits = db.habitDao().all()
-            assertEquals(listOf("Reading", "Water"), habits.map { it.name })
+            assertEquals(listOf("Reading", "Water", "Diary"), habits.map { it.name })
             assertTrue("old habits keep check-ins switched on", habits.all { it.askInCheckIns })
             assertEquals(1260, habits[0].timeMinutes)
-            assertEquals(600, habits[1].reminderMinutes)
+            // Version 4: cada habito tiene su hora de pregunta. Lectura, la de su plan;
+            // el agua, la de su recordatorio; el diario (apilado), las 9:00 PM.
+            assertEquals(listOf("1260", "600", "1260"), habits.map { it.askTimes })
+            assertTrue(habits.all { it.reminderMinutes == null })
+            assertEquals(listOf(null), db.routineDao().steps().map { it.askMinutes })
             assertEquals(setOf(1 to 1L, 5 to 4L), db.habitDao().allChecks().map { it.count to it.habitId }.toSet())
             assertEquals("Call the bank", db.taskDao().byId(7)?.title)
             assertEquals("Idea", db.noteDao().byId(9)?.title)
@@ -91,6 +100,8 @@ class MigrationTest {
             // Y se puede seguir escribiendo con la columna nueva.
             db.habitDao().update(habits[0].copy(askInCheckIns = false))
             assertEquals(false, db.habitDao().byId(1)?.askInCheckIns)
+            db.routineDao().updateSteps(listOf(db.routineDao().steps()[0].copy(askMinutes = 320)))
+            assertEquals(320, db.routineDao().stepById(1)?.askMinutes)
         } finally {
             db.close()
         }
