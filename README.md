@@ -12,7 +12,7 @@ pierdes la recompensa. Al completar la sesión ganas créditos de "tiempo de pan
 
 ---
 
-## Estado actual: versión 1.7.0 (listas por regla, bloqueo rápido y palabras)
+## Estado actual: versión 1.8.0 (el bloqueo se reactiva solo)
 
 Se puede usar a diario: eliges una meta, dejas el celular boca abajo, corre el
 cronómetro, y si lo levantas antes de tiempo te avisa y pierdes la recompensa.
@@ -216,9 +216,27 @@ sistema lo apaga). FocusZone se defiende así (desde la v1.0.1):
 - **Guardián:** mientras haya apps marcadas, un servicio permanente con la
   notificación discreta *"FocusZone protege tus apps"* hace que el sistema
   la mate mucho menos. Arranca solo al abrir la app y al encender el celular.
-- **Vigilante:** cada minuto comprueba el bloqueo. Si se detuvo, llega la
-  notificación *"El bloqueo de apps se detuvo"*: tócala, desactiva y vuelve a
-  activar FocusZone en Accesibilidad.
+- **Se reactiva sola (v1.8):** si el sistema apaga o detiene el servicio de
+  accesibilidad, FocusZone lo vuelve a encender en un minuto o menos. Necesita
+  un permiso que se da **una sola vez** desde el PC (el mismo que restaura el
+  DNS: si ya lo diste, no hay que repetirlo). Pasos en *Protección del
+  teléfono › Restauración automática*.
+- **Vigilante:** si no puede reactivarse, llega la notificación *"El bloqueo de
+  apps se detuvo"*: tócala, desactiva y vuelve a activar FocusZone en
+  Accesibilidad.
+
+**Límite honesto:** si algo **fuerza el cierre** de FocusZone (limpiar recientes,
+la app Seguridad, «Forzar detención»), Android no la deja hacer nada hasta que
+vuelva a abrirse. En cuanto se abre, lo primero que hace es reactivar el bloqueo.
+Por eso el candado 🔒 de abajo sigue siendo importante.
+
+**¿Por qué se cayó?** En ⚙ › **Últimas caídas del bloqueo** está cuándo se cayó,
+por qué (según el registro de Android 11 o superior) y cuánto tardó en volver. La
+línea gris es el texto técnico: si se repite mucho o dice *Error de FocusZone*,
+comparte una captura. Todo queda en tu teléfono.
+
+**Para apagar la accesibilidad a mano**, desactiva antes ⚙ › **Reactivar sola**;
+si no, se vuelve a encender al momento.
 
 Ajustes de Xiaomi que **más** ayudan (hazlos todos):
 
@@ -467,9 +485,9 @@ Sin esto, HyperOS puede cortar la sesión o apagar el servicio de bloqueo.
 
 ### Pruebas automáticas
 
-La lógica de sesión, saldo, estadísticas y secciones tiene 148 pruebas que corren en el PC sin celular. En Android
+La lógica de sesión, saldo, estadísticas y secciones tiene 168 pruebas que corren en el PC sin celular. En Android
 Studio: panel izquierdo › `app/java/com.focuszone.app (test)/logica` › clic
-derecho sobre la carpeta › **Run 'Tests in logica'**. Deben salir 148 en verde.
+derecho sobre la carpeta › **Run 'Tests in logica'**. Deben salir 168 en verde.
 
 ### Si la detección es demasiado sensible (o poco)
 
@@ -489,12 +507,15 @@ build.gradle.kts             Compilación raíz (solo declara plugins)
 gradle/libs.versions.toml    ← TODAS las versiones de librerías viven aquí
 
 app/src/main/java/com/focuszone/app/
+  FocusZoneApp.kt            Lo primero que corre: apunta por qué se cerró y reactiva el bloqueo
   MainActivity.kt            Punto de entrada
   logica/                    Reglas puras, sin Android (probadas con tests)
     Recompensa.kt              Metas y fórmula de créditos
     ReglasSaldo.kt             Saldo diario, opciones de desbloqueo, inicio del día
     Estadisticas.kt            Racha, % de éxito, minutos por día e historial
     ReglasClave.kt             PIN: validar, hash PBKDF2 y esperas tras fallos
+    ReglasCaidas.kt            Historial de caídas y sus motivos
+    ReglasReactivacion.kt      Cuándo y cómo volver a encender la accesibilidad
     ReglasGuardian.kt          Cuándo considerar caído el bloqueo y cuándo avisar
     ReglasBloqueoRapido.kt     Duraciones y tope del bloqueo rápido
     ReglasPalabras.kt          Palabras en la dirección de una página
@@ -514,6 +535,8 @@ app/src/main/java/com/focuszone/app/
     AccesoRapido.kt            Pedido del botón y última meta usada
   bloqueo/                   Bloqueo de apps y No molestar (Fase 3)
     ServicioBloqueo.kt         Servicio de accesibilidad: detecta y bloquea apps y secciones
+    ReactivadorAccesibilidad.kt Vuelve a encender la accesibilidad si el sistema la apaga
+    RegistroCaidas.kt          Lee de Android por qué se cerró FocusZone y lo guarda
     ServicioGuardian.kt        Servicio permanente: mantiene vivo el bloqueo y avisa si se detiene
     ReceptorArranque.kt        Arranca el guardián al encender el celular
     Desbloqueo.kt              Ventana de desbloqueo activa (hasta qué hora)
@@ -552,6 +575,7 @@ app/src/main/java/com/focuszone/app/
     PantallaAlerta.kt          "No se permite el celular" + cuenta atrás
     PantallaResultado.kt       Completada / cancelada
     PantallaBloqueo.kt         Permisos + protección + secciones + apps + clave + diagnóstico
+    SeccionCaidas.kt           Tarjeta "Reactivar sola" y últimas caídas
     SeccionProteccion.kt       Tarjeta "Protección del teléfono" (Ajustes, desinstalar, DNS)
     SeccionCondiciones.kt      Tarjeta "Cuándo bloquear" (reglas de horario y lugar)
     SeccionDormir.kt           Tarjeta "Modo dormir" (horarios y apps permitidas de noche)
@@ -600,7 +624,7 @@ Declarar un permiso **no** lo concede.
 | `ACCESS_NETWORK_STATE` | Comprobar que el DNS privado (filtro de sitios) sigue puesto | Automático |
 | `ACCESS_FINE_LOCATION` (+`COARSE`) | Saber si estás en el lugar de una regla (solo si creas reglas con lugar) | Diálogo dentro de la app |
 | `ACCESS_BACKGROUND_LOCATION` | Que las geocercas funcionen con FocusZone cerrada | **A mano**: "Permitir todo el tiempo" (botón en ⚙ › Cuándo bloquear) |
-| `WRITE_SECURE_SETTINGS` | Devolver el DNS privado al filtro si alguien lo cambia | **Una vez desde el PC** con `adb shell pm grant` (ver Protección del teléfono) |
+| `WRITE_SECURE_SETTINGS` | Devolver el DNS privado al filtro si alguien lo cambia y volver a encender el servicio de accesibilidad si el sistema lo apaga | **Una vez desde el PC** con `adb shell pm grant` (ver Protección del teléfono) |
 | Administrador del dispositivo | Que no se pueda desinstalar FocusZone (sin ninguna política) | **A mano**: ⚙ › Evitar que se desinstale › Activar |
 | Servicio de accesibilidad | Detectar cuándo abres una app distractora | **A mano**: Ajustes › Accesibilidad (botón en ⚙) |
 

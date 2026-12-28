@@ -333,6 +333,7 @@ class ServicioBloqueo : AccessibilityService() {
         super.onServiceConnected()
         _funcionando.value = true
         instancia = this
+        sinCaerse { RegistroCaidas.anotarConexion(this, sola = ReactivadorAccesibilidad.tomarReactivacion()) }
         // Si el guardian no estaba corriendo (p. ej. tras un reinicio), lo arranca.
         ServicioGuardian.iniciar(this)
         // Por si instalaste otro navegador desde la ultima vez.

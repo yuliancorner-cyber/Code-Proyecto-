@@ -7,6 +7,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.database.ContentObserver
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -18,6 +19,7 @@ import androidx.core.content.ContextCompat
 import com.focuszone.app.MainActivity
 import com.focuszone.app.R
 import com.focuszone.app.logica.ReglasGuardian
+import com.focuszone.app.logica.ReglasReactivacion
 
 /**
  * Servicio "guardian": corre todo el tiempo mientras tengas apps o secciones
@@ -28,8 +30,9 @@ import com.focuszone.app.logica.ReglasGuardian
  * apps. Una app con un servicio en primer plano (con su notificacion fija) es
  * de las ultimas que el sistema mata, asi que el bloqueo aguanta mucho mas.
  *
- * Ademas vigila: cada minuto comprueba que el bloqueo siga funcionando y, si
- * no, avisa con una notificacion que lleva directo a reactivarlo.
+ * Ademas vigila: cada minuto comprueba que el bloqueo siga funcionando. Si no,
+ * lo reactiva el mismo (ver ReactivadorAccesibilidad) y, si no puede, avisa con
+ * una notificacion que lleva directo a reactivarlo.
  */
 class ServicioGuardian : Service() {
 
@@ -39,6 +42,9 @@ class ServicioGuardian : Service() {
         private const val CANAL_AVISOS = "avisos_bloqueo"
         private const val ID_NOTIF_GUARDIAN = 3
         private const val ID_NOTIF_AVISO = 4
+
+        /** Tras arrancar o tras un cambio en Accesibilidad, un respiro antes de mirar. */
+        private const val RETRASO_COMPROBACION_MS = 1_000L
 
         /** true si hay apps o secciones marcadas, la proteccion del telefono o el modo dormir: hay algo que proteger. */
         fun hayAlgoQueProteger(context: Context): Boolean =
@@ -73,6 +79,17 @@ class ServicioGuardian : Service() {
 
     private val manejador = Handler(Looper.getMainLooper())
     private var fallosSeguidos = 0
+    private var enPrimerPlano = false
+    private var vigilanteAccesibilidad: ContentObserver? = null
+
+    /** Comprobacion rapida de si el bloqueo sigue en pie (y si no, reactivarlo). */
+    private val comprobacion = Runnable {
+        try {
+            vigilarCaida()
+        } catch (e: Exception) {
+            Log.e(TAG, "Error al comprobar la accesibilidad", e)
+        }
+    }
 
     private val revision = object : Runnable {
         override fun run() {
@@ -88,6 +105,12 @@ class ServicioGuardian : Service() {
     override fun onCreate() {
         super.onCreate()
         crearCanales()
+        vigilanteAccesibilidad = try {
+            ReactivadorAccesibilidad.vigilarCambios(this) { programarComprobacion(RETRASO_COMPROBACION_MS) }
+        } catch (e: Exception) {
+            Log.w(TAG, "No se pueden vigilar los cambios de accesibilidad", e)
+            null
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -96,6 +119,7 @@ class ServicioGuardian : Service() {
         UbicacionBloqueo.registrarSiHaceFalta(this)
         manejador.removeCallbacks(revision)
         manejador.postDelayed(revision, ReglasGuardian.INTERVALO_REVISION_MS)
+        programarComprobacion(RETRASO_COMPROBACION_MS)
         // STICKY: si el sistema lo mata, Android lo vuelve a arrancar en cuanto puede.
         return START_STICKY
     }
@@ -104,10 +128,36 @@ class ServicioGuardian : Service() {
 
     override fun onDestroy() {
         manejador.removeCallbacks(revision)
+        manejador.removeCallbacks(comprobacion)
+        vigilanteAccesibilidad?.let { contentResolver.unregisterContentObserver(it) }
+        vigilanteAccesibilidad = null
         super.onDestroy()
     }
 
+    private fun programarComprobacion(retrasoMs: Long) {
+        manejador.removeCallbacks(comprobacion)
+        manejador.postDelayed(comprobacion, retrasoMs)
+    }
+
+    private fun estadoActual(): ReglasGuardian.Estado = ReglasGuardian.estado(
+        hayAppsMarcadas = hayAlgoQueProteger(this),
+        accesibilidadActivada = PermisosBloqueo.accesibilidadActiva(this),
+        servicioFuncionando = ServicioBloqueo.funcionando.value
+    )
+
+    /** Si el bloqueo esta caido: apuntarlo, intentar reactivarlo y volver a mirar pronto. */
+    private fun vigilarCaida(): ReglasGuardian.Estado {
+        val estado = estadoActual()
+        ReactivadorAccesibilidad.revisar(this, estado)
+        if (estado == ReglasGuardian.Estado.DESACTIVADO || estado == ReglasGuardian.Estado.DETENIDO) {
+            programarComprobacion(ReglasReactivacion.INTERVALO_CAIDO_MS)
+        }
+        return estado
+    }
+
     private fun revisar() {
+        // Si antes Android no dejo poner la notificacion fija, intentarlo otra vez.
+        if (!enPrimerPlano) entrarEnPrimerPlano()
         // Por si el DNS privado (filtro de sitios) cambio mientras el bloqueo estaba caido.
         FiltroDns.restaurarSiHaceFalta(this)
         // Las geocercas de las reglas de lugar se borran al apagar la ubicacion: re-registrarlas.
@@ -116,11 +166,7 @@ class ServicioGuardian : Service() {
         UbicacionBloqueo.comprobarSiHaceFalta(this)
         // Modo dormir: avisos, gris, No molestar, premio de la noche.
         RevisorDormir.revisar(this)
-        val estado = ReglasGuardian.estado(
-            hayAppsMarcadas = hayAlgoQueProteger(this),
-            accesibilidadActivada = PermisosBloqueo.accesibilidadActiva(this),
-            servicioFuncionando = ServicioBloqueo.funcionando.value
-        )
+        val estado = vigilarCaida()
         when (estado) {
             ReglasGuardian.Estado.SIN_APPS -> {
                 cancelarAviso()
@@ -142,7 +188,22 @@ class ServicioGuardian : Service() {
     // Notificaciones
     // ---------------------------------------------------------------------
 
+    /**
+     * Cuando Android mata el guardian y lo vuelve a arrancar en segundo plano,
+     * puede negarse a dejarlo en primer plano, y lo hace con un error que, sin
+     * este try, cerraria FocusZone entera (y con ella el bloqueo).
+     */
     private fun entrarEnPrimerPlano() {
+        enPrimerPlano = try {
+            ponerNotificacionFija()
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Android no deja ahora el primer plano", e)
+            false
+        }
+    }
+
+    private fun ponerNotificacionFija() {
         val notificacion = NotificationCompat.Builder(this, CANAL_GUARDIAN)
             .setSmallIcon(R.drawable.ic_notificacion)
             .setContentTitle(getString(R.string.guardian_titulo))

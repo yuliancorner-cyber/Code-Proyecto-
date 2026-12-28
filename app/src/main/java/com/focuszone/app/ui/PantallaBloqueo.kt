@@ -155,6 +155,7 @@ fun PantallaBloqueo(onVolver: () -> Unit, onCambiarClave: () -> Unit) {
                     )
                 }
             }
+            item { SeccionCaidas() }
             item {
                 TarjetaPermiso(
                     titulo = stringResource(R.string.permiso_nomolestar_titulo),

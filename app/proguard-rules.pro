@@ -13,3 +13,7 @@
 # hay que leer un informe de error de la version final.
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# Y los nombres de nuestras clases y funciones: el historial de caidas (⚙)
+# muestra donde fallo FocusZone, y con nombres como "a.b:12" no serviria.
+-keepnames class com.focuszone.app.** { *; }

@@ -170,6 +170,30 @@
     <string name="aviso_bloqueo_detenido">El sistema detuvo el servicio de accesibilidad de FocusZone. Toca aquí, desactívalo y vuelve a activarlo.</string>
     <string name="aviso_bloqueo_desactivado">El servicio de accesibilidad de FocusZone está desactivado. Toca aquí para volver a activarlo.</string>
 
+    <!-- Reactivar el bloqueo e historial de caidas -->
+    <string name="reactivar_titulo">Reactivar sola</string>
+    <string name="reactivar_desc">Si el sistema apaga o detiene el servicio de accesibilidad, FocusZone lo vuelve a encender. Si lo que cerró fue FocusZone entera, lo hace en cuanto se abra de nuevo. Para apagar la accesibilidad a mano, desactiva antes esta opción.</string>
+    <string name="reactivar_falta_permiso">Falta un permiso que se da una sola vez, con el teléfono conectado al PC: adb shell pm grant com.focuszone.app android.permission.WRITE_SECURE_SETTINGS</string>
+    <string name="caidas_titulo">Últimas caídas del bloqueo</string>
+    <string name="caidas_vacio">Ninguna registrada.</string>
+    <string name="caidas_ver_todas">Ver todas (%1$d)</string>
+    <string name="caidas_ver_menos">Ver menos</string>
+    <string name="caida_sigue">sigue caído</string>
+    <string name="caida_volvio">volvió en %1$s</string>
+    <string name="caida_volvio_sola">FocusZone lo reactivó en %1$s</string>
+    <string name="caida_interruptor_apagado">Además, el interruptor de accesibilidad quedó apagado.</string>
+    <string name="caida_forzado">Algo forzó el cierre de FocusZone: limpiar recientes, la app Seguridad o «Forzar detención».</string>
+    <string name="caida_memoria">El teléfono se quedó sin memoria y cerró FocusZone.</string>
+    <string name="caida_golpe">El sistema cerró FocusZone de golpe (falta de memoria o limpieza).</string>
+    <string name="caida_consumo">Android cerró FocusZone por consumo excesivo.</string>
+    <string name="caida_fallo">Error de FocusZone. Comparte una captura de esto para arreglarlo.</string>
+    <string name="caida_colgada">FocusZone se quedó colgada. Comparte una captura de esto para arreglarlo.</string>
+    <string name="caida_permiso">Cambió un permiso de FocusZone y Android la cerró.</string>
+    <string name="caida_interruptor">El interruptor de accesibilidad se apagó con FocusZone en marcha.</string>
+    <string name="caida_parado">Android detuvo el servicio sin cerrar FocusZone.</string>
+    <string name="caida_otro">FocusZone se cerró; Android no da un motivo claro.</string>
+    <string name="duracion_segundos">unos segundos</string>
+
     <!-- Secciones de apps (subventanas) -->
     <string name="secciones_titulo">Secciones de apps (%1$d marcadas)</string>
     <string name="secciones_desc">Bloquea solo una parte de la app: puedes seguir chateando, pero no ver estados, historias ni reels. Mismas reglas que las apps: en sesión, siempre bloqueadas; fuera de ella, se abren con tu saldo.</string>
