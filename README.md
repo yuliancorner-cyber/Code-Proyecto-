@@ -12,7 +12,7 @@ pierdes la recompensa. Al completar la sesión ganas créditos de "tiempo de pan
 
 ---
 
-## Estado actual: versión 1.6.1 (lugar más fiable)
+## Estado actual: versión 1.7.0 (listas por regla, bloqueo rápido y palabras)
 
 Se puede usar a diario: eliges una meta, dejas el celular boca abajo, corre el
 cronómetro, y si lo levantas antes de tiempo te avisa y pierdes la recompensa.
@@ -357,6 +357,35 @@ rato. Cada medida queda en ⚙ › **Ver diagnóstico** ("Ubicación · …").
 Al empezar un horario o llegar al lugar, si ya estás dentro de una app
 bloqueada, FocusZone te saca en menos de 30 segundos.
 
+**Lista propia de cada regla (v1.7).** Al crear o editar una regla puedes marcar
+**Lista propia para esta regla** y elegir sus apps y secciones (empieza como
+copia de la general). Así "Biblioteca" puede bloquear todo y "Tardes en casa"
+solo redes. Si se cumplen dos reglas a la vez, se suman. Una sesión de estudio
+y el bloqueo rápido bloquean **todo** lo marcado en cualquier regla encendida o
+en la lista general. Las reglas que ya tenías siguen usando la general.
+
+### Botones del panel de ajustes rápidos (v1.7)
+
+Son botones como los de Wi-Fi o linterna. Para añadirlos: baja la cortina, toca
+el lápiz (editar) y arrastra **Bloqueo rápido** y **Sesión de estudio**.
+
+- **Bloqueo rápido:** eliges 30, 60 o 120 minutos y todo lo marcado queda
+  bloqueado, sin saldo que valga y sin sumar saldo. **No se puede cancelar**, solo
+  alargar (hasta 8 horas por delante). Mientras dura, ⚙ queda cerrada y una
+  pausa de la protección deja de contar.
+- **Sesión de estudio:** abre FocusZone y empieza una sesión con tu última meta.
+
+### Palabras bloqueadas en el navegador (v1.7)
+
+En ⚙ › Protección hay una lista de palabras (empieza con *shorts*, *reels* y
+*tiktok*). Si la dirección de la página contiene una, FocusZone vuelve atrás; si
+vuelve a salir varias veces seguidas, te lleva al inicio. Sirve para lo que el
+filtro DNS no puede: bloquear youtube.com/shorts y dejar YouTube. Funciona con la
+protección encendida y sin pausa. Solo se mira la barra de direcciones, y no
+mientras escribes en ella. No funciona dentro de las apps (los Shorts de la app
+de YouTube no son una página web). Si un navegador no reacciona, ⚙ › **Ver
+diagnóstico** dice si FocusZone ve la dirección entera o solo el sitio.
+
 ### Protección del teléfono (v1.3)
 
 En ⚙ › **Protección del teléfono** (la pantalla pide tu PIN, y esa es la salida):
@@ -438,9 +467,9 @@ Sin esto, HyperOS puede cortar la sesión o apagar el servicio de bloqueo.
 
 ### Pruebas automáticas
 
-La lógica de sesión, saldo, estadísticas y secciones tiene 131 pruebas que corren en el PC sin celular. En Android
+La lógica de sesión, saldo, estadísticas y secciones tiene 148 pruebas que corren en el PC sin celular. En Android
 Studio: panel izquierdo › `app/java/com.focuszone.app (test)/logica` › clic
-derecho sobre la carpeta › **Run 'Tests in logica'**. Deben salir 131 en verde.
+derecho sobre la carpeta › **Run 'Tests in logica'**. Deben salir 148 en verde.
 
 ### Si la detección es demasiado sensible (o poco)
 
@@ -467,6 +496,8 @@ app/src/main/java/com/focuszone/app/
     Estadisticas.kt            Racha, % de éxito, minutos por día e historial
     ReglasClave.kt             PIN: validar, hash PBKDF2 y esperas tras fallos
     ReglasGuardian.kt          Cuándo considerar caído el bloqueo y cuándo avisar
+    ReglasBloqueoRapido.kt     Duraciones y tope del bloqueo rápido
+    ReglasPalabras.kt          Palabras en la dirección de una página
     ReglasSubventanas.kt       Reconoce Novedades (WhatsApp), Historias, Reels, inicio y chats (Instagram)
     MotorSoloChats.kt          "Solo chats": cuándo tapar Instagram y cómo volver a los chats
     ReglasAjustes.kt           Qué pantallas de Ajustes se permiten con la protección
@@ -479,6 +510,8 @@ app/src/main/java/com/focuszone/app/
   sesion/
     ServicioSesion.kt          Servicio en primer plano: sensores, cronómetro, vibración, guardar
     SesionActual.kt            Puente servicio ↔ pantallas
+    TileSesion.kt              Botón "Sesión de estudio" del panel de ajustes rápidos
+    AccesoRapido.kt            Pedido del botón y última meta usada
   bloqueo/                   Bloqueo de apps y No molestar (Fase 3)
     ServicioBloqueo.kt         Servicio de accesibilidad: detecta y bloquea apps y secciones
     ServicioGuardian.kt        Servicio permanente: mantiene vivo el bloqueo y avisa si se detiene
@@ -495,6 +528,10 @@ app/src/main/java/com/focuszone/app/
     AdministradorDispositivo.kt Administrador del dispositivo (no se puede desinstalar)
     FiltroDns.kt               DNS privado (filtro de sitios): estado, filtro fijado y restauración
     CondicionesBloqueo.kt      Guarda las reglas de horario/lugar y si estás dentro de cada lugar
+    BloqueoActual.kt           ¿Qué está bloqueado ahora? Junta listas, reglas, sesión y bloqueo rápido
+    BloqueoRapido.kt           Hasta qué hora dura el bloqueo rápido
+    TileBloqueoRapido.kt       Botón "Bloqueo rápido" del panel de ajustes rápidos
+    PalabrasBloqueadas.kt      Palabras bloqueadas en el navegador
     UbicacionBloqueo.kt        Geocercas de Google + comprobación cada 4 min (plan B) + su receptor
     ModoDormir.kt              Configuración y estado del modo dormir (apps permitidas, intentos, historial)
     RevisorDormir.kt           Cada minuto: avisos, gris, No molestar, carga boca abajo y premio

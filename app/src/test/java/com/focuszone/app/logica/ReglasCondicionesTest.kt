@@ -168,4 +168,73 @@ class ReglasCondicionesTest {
         assertEquals(listOf(1L, 2L), ReglasCondiciones.lugaresQueImportan(todas, nueve).map { it.id })
         assertEquals(listOf(2L), ReglasCondiciones.lugaresQueImportan(todas, tres).map { it.id })
     }
+
+    // --- Listas propias de cada regla (v1.7) -------------------------------
+
+    private val general = setOf("com.instagram.android", "com.zhiliaoapp.musically")
+    private val fuera: (Long) -> EstadoLugar = { EstadoLugar.FUERA }
+
+    @Test
+    fun sinReglasSeUsaLaListaGeneral() {
+        assertEquals(general, ReglasCondiciones.listaVigenteApps(emptyList(), lunes(9), fuera, general))
+    }
+
+    @Test
+    fun cadaReglaBloqueaSuPropiaLista() {
+        val biblio = Condicion(1, "Biblio", horario = manana, apps = setOf("com.whatsapp", "com.instagram.android"))
+        val tardes = Condicion(2, "Tardes", horario = Horario(semana, 15 * 60, 20 * 60)) // usa la general
+        val reglas = listOf(biblio, tardes)
+        assertEquals(setOf("com.whatsapp", "com.instagram.android"), ReglasCondiciones.listaVigenteApps(reglas, lunes(9), fuera, general))
+        assertEquals(general, ReglasCondiciones.listaVigenteApps(reglas, lunes(16), fuera, general))
+        // Ninguna se cumple: nada bloqueado.
+        assertTrue(ReglasCondiciones.listaVigenteApps(reglas, lunes(13), fuera, general).isEmpty())
+    }
+
+    @Test
+    fun reglasQueSeSolapanSuman() {
+        val a = Condicion(1, "A", horario = manana, apps = setOf("a"))
+        val b = Condicion(2, "B", horario = manana, apps = setOf("b"))
+        assertEquals(setOf("a", "b"), ReglasCondiciones.listaVigenteApps(listOf(a, b), lunes(9), fuera, general))
+    }
+
+    @Test
+    fun listaPropiaVaciaNoBloqueaNada() {
+        val soloSecciones = Condicion(
+            1, "Solo reels", horario = manana, apps = emptySet(), secciones = setOf(Subventana.INSTAGRAM_REELS)
+        )
+        assertTrue(ReglasCondiciones.listaVigenteApps(listOf(soloSecciones), lunes(9), fuera, general).isEmpty())
+        assertEquals(
+            setOf(Subventana.INSTAGRAM_REELS),
+            ReglasCondiciones.listaVigenteSecciones(listOf(soloSecciones), lunes(9), fuera, setOf(Subventana.WHATSAPP_NOVEDADES))
+        )
+    }
+
+    @Test
+    fun todasJuntaLaGeneralYLasPropiasDeReglasEncendidas() {
+        val a = Condicion(1, "A", horario = manana, apps = setOf("a"))
+        val apagada = Condicion(2, "B", activa = false, horario = manana, apps = setOf("b"))
+        val conGeneral = Condicion(3, "C", horario = manana)
+        assertEquals(general + "a", ReglasCondiciones.todas(listOf(a, apagada, conGeneral), general) { it.apps })
+    }
+
+    @Test
+    fun codificarListasPropias() {
+        val lista = listOf(
+            Condicion(1, "General", horario = manana),
+            Condicion(2, "Propia; rara", horario = manana, apps = setOf("b.app", "a.app"), secciones = setOf(Subventana.INSTAGRAM_FEED)),
+            Condicion(3, "Vacía", lugar = biblioteca, apps = emptySet(), secciones = emptySet())
+        )
+        assertEquals(lista, ReglasCondiciones.decodificar(ReglasCondiciones.codificar(lista)))
+    }
+
+    @Test
+    fun seLeenLasReglasGuardadasAntesDeLaV17() {
+        // Formato viejo, sin "v2;" ni listas: usan la lista general.
+        val viejas = ReglasCondiciones.decodificar("7;1;12345;480;720;-;-;-;Mañanas\n8;0;-;-;-;4.6;-74.08;200;Biblio")
+        assertEquals(listOf(7L, 8L), viejas.map { it.id })
+        assertEquals("Mañanas", viejas[0].nombre)
+        assertEquals(null, viejas[0].apps)
+        assertEquals(null, viejas[1].secciones)
+        assertEquals(biblioteca, viejas[1].lugar)
+    }
 }

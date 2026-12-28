@@ -42,8 +42,8 @@ class ServicioGuardian : Service() {
 
         /** true si hay apps o secciones marcadas, la proteccion del telefono o el modo dormir: hay algo que proteger. */
         fun hayAlgoQueProteger(context: Context): Boolean =
-            AppsBloqueadas.observar(context).value.isNotEmpty() ||
-                SeccionesBloqueadas.actuales(context).isNotEmpty() ||
+            BloqueoActual.hayAlgoMarcado(context) ||
+                BloqueoRapido.activo(context) ||
                 ProteccionTelefono.activa(context) ||
                 ModoDormir.activo(context)
 

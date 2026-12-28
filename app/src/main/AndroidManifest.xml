@@ -59,6 +59,12 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- Para reconocer los navegadores (palabras bloqueadas en la barra de direcciones). -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
     </queries>
 
     <!-- ============================================================
@@ -116,6 +122,30 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Mantiene activo el bloqueo de apps distractoras elegidas por el usuario y avisa si el sistema lo detiene" />
+        </service>
+
+        <!-- Botones del panel de ajustes rapidos (la cortina de arriba):
+             "Bloqueo rapido" y "Sesion de estudio". Solo Android puede usarlos
+             (permiso BIND_QUICK_SETTINGS_TILE). -->
+        <service
+            android:name=".bloqueo.TileBloqueoRapido"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_bloqueo"
+            android:label="@string/tile_rapido"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".sesion.TileSesion"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_sesion"
+            android:label="@string/tile_sesion"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
         </service>
 
         <!-- Arranca el guardian al encender el celular o al actualizar la app. -->

@@ -3,11 +3,15 @@
      - accessibilityEventTypes:
          typeWindowStateChanged   = "se abrio otra app o pantalla" (todas las apps).
          typeWindowContentChanged = "algo cambio dentro de la pantalla"; solo se
-                                    usa en WhatsApp e Instagram (el codigo ignora
-                                    el resto) para notar el cambio de pestaña.
+                                    usa en WhatsApp e Instagram (para notar el
+                                    cambio de pestaña), en Ajustes y en los
+                                    navegadores (palabras bloqueadas); el codigo
+                                    ignora el resto.
      - canRetrieveWindowContent="true": permite mirar la estructura de la
-       pantalla. FocusZone solo lo hace en WhatsApp e Instagram, y solo lee
-       nombres internos y la pestaña seleccionada, nunca los mensajes.
+       pantalla. FocusZone solo lo hace en WhatsApp e Instagram (nombres
+       internos y la pestaña seleccionada, nunca los mensajes), en Ajustes
+       (titulos) y en los navegadores (solo la barra de direcciones, y no
+       mientras la escribes).
      - flagReportViewIds: incluye los nombres internos de los elementos
        (p. ej. "clips_tab"), que es como reconocemos Reels o Historias.
      - typeWindowsChanged + flagRetrieveInteractiveWindows: ver las ventanas

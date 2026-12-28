@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -33,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.focuszone.app.R
 import com.focuszone.app.bloqueo.AdministradorDispositivo
 import com.focuszone.app.bloqueo.FiltroDns
+import com.focuszone.app.bloqueo.PalabrasBloqueadas
 import com.focuszone.app.bloqueo.ProteccionTelefono
 import com.focuszone.app.ui.componentes.formatearTiempo
 import kotlinx.coroutines.delay
@@ -207,7 +209,69 @@ fun SeccionProteccion() {
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (puedeRestaurar) colores.primary else colores.onSurface.copy(alpha = 0.7f)
             )
+
+            Spacer(Modifier.height(12.dp))
+
+            // --- 4. Palabras bloqueadas en el navegador -------------------------
+            ListaPalabras(vigente = activa && !pausada)
         }
+    }
+}
+
+/** Lista editable de palabras bloqueadas en el navegador (ver ReglasPalabras). */
+@Composable
+private fun ListaPalabras(vigente: Boolean) {
+    val context = LocalContext.current
+    val colores = MaterialTheme.colorScheme
+    val palabras by remember { PalabrasBloqueadas.observar(context) }.collectAsStateWithLifecycle()
+    var nueva by remember { mutableStateOf("") }
+    var invalida by remember { mutableStateOf(false) }
+
+    Text(stringResource(R.string.palabras_titulo), style = MaterialTheme.typography.bodyLarge, color = colores.onSurface)
+    Text(
+        stringResource(R.string.palabras_desc),
+        style = MaterialTheme.typography.bodyMedium,
+        color = colores.onSurface.copy(alpha = 0.7f)
+    )
+    if (!vigente) {
+        Text(stringResource(R.string.palabras_inactiva), style = MaterialTheme.typography.bodyMedium, color = colores.tertiary)
+    }
+    if (palabras.isEmpty()) {
+        Text(stringResource(R.string.palabras_vacia), style = MaterialTheme.typography.bodyMedium, color = colores.error)
+    }
+    palabras.sorted().forEach { palabra ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("• $palabra", style = MaterialTheme.typography.bodyLarge, color = colores.onSurface, modifier = Modifier.weight(1f))
+            TextButton(onClick = { PalabrasBloqueadas.quitar(context, palabra) }) {
+                Text(stringResource(R.string.palabras_quitar))
+            }
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
+            value = nueva,
+            onValueChange = {
+                nueva = it.take(40)
+                invalida = false
+            },
+            label = { Text(stringResource(R.string.palabras_campo)) },
+            singleLine = true,
+            isError = invalida,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(Modifier.width(8.dp))
+        Button(
+            enabled = nueva.isNotBlank(),
+            onClick = {
+                if (PalabrasBloqueadas.agregar(context, nueva)) nueva = "" else invalida = true
+            },
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Text(stringResource(R.string.palabras_agregar))
+        }
+    }
+    if (invalida) {
+        Text(stringResource(R.string.palabras_invalida), style = MaterialTheme.typography.bodySmall, color = colores.error)
     }
 }
 

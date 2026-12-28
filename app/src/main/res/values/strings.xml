@@ -47,6 +47,27 @@
     <string name="notif_alerta_titulo">¡Vuelve a dejar el celular boca abajo!</string>
 
     <!-- Bloqueo de apps (Fase 3) -->
+    <string name="palabra_bloqueada">Bloqueado: la página contiene «%1$s»</string>
+    <string name="palabras_titulo">Palabras bloqueadas en el navegador</string>
+    <string name="palabras_desc">Si la dirección de la página contiene una de estas palabras (p. ej. youtube.com/shorts/…), FocusZone vuelve atrás. Bloquea partes de un sitio y búsquedas; el filtro de sitios bloquea sitios enteros. Funciona con la protección encendida y sin pausa.</string>
+    <string name="palabras_campo">Nueva palabra</string>
+    <string name="palabras_agregar">Añadir</string>
+    <string name="palabras_invalida">De 3 a 40 letras, sin espacios (y que no esté ya)</string>
+    <string name="palabras_quitar">Quitar</string>
+    <string name="palabras_vacia">Sin palabras: no se bloquea nada en el navegador.</string>
+    <string name="palabras_inactiva">Ahora no funciona: la protección está apagada o en pausa.</string>
+    <string name="tile_rapido">Bloqueo rápido</string>
+    <string name="tile_sesion">Sesión de estudio</string>
+    <string name="tile_sesion_en_curso">En curso</string>
+    <string name="tile_hasta">Hasta las %1$s</string>
+    <string name="rapido_titulo">Bloqueo rápido · no se puede cancelar</string>
+    <string name="rapido_titulo_activo">Bloqueado hasta las %1$s · ¿alargar?</string>
+    <string name="rapido_opcion">%1$d minutos</string>
+    <string name="rapido_opcion_mas">+%1$d minutos</string>
+    <string name="rapido_sin_nada">No tienes apps ni secciones marcadas. Márcalas en FocusZone › ⚙ y vuelve a probar.</string>
+    <string name="rapido_config_cerrada">⚙ está cerrada hasta que acabe el bloqueo rápido.</string>
+    <string name="rapido_aviso">Bloqueado: %1$s. Bloqueo rápido hasta las %2$s</string>
+    <string name="inicio_rapido">⚡ Bloqueo rápido hasta las %1$s · todo lo marcado, sin saldo</string>
     <string name="inicio_bloqueo_activo">%1$d apps bloqueadas · se abren con tu saldo</string>
     <string name="inicio_bloqueo_activo_secciones">%1$d apps y %2$d secciones bloqueadas · se abren con tu saldo</string>
     <string name="inicio_bloqueo_configurar">Bloqueo de apps sin configurar: toca ⚙</string>
@@ -70,7 +91,7 @@
     <string name="app_sugerida">Sugerida</string>
     <string name="bloqueo_aviso">%1$s está bloqueada: estás en una sesión de estudio</string>
     <string name="bloqueo_aviso_seccion">Bloqueado: %1$s. Estás en una sesión de estudio</string>
-    <string name="accesibilidad_descripcion">FocusZone usa este servicio para detectar cuándo abres una app distractora, o una sección bloqueada de WhatsApp o Instagram (Novedades, Historias, Reels), y devolverte a FocusZone. En WhatsApp e Instagram solo mira la estructura de la pantalla (qué pestaña está abierta); nunca lee tus mensajes ni lo que escribes, y no guarda ni envía nada.</string>
+    <string name="accesibilidad_descripcion">FocusZone usa este servicio para detectar cuándo abres una app distractora, o una sección bloqueada de WhatsApp o Instagram (Novedades, Historias, Reels), y devolverte a FocusZone. En WhatsApp e Instagram solo mira la estructura de la pantalla (qué pestaña está abierta); nunca lee tus mensajes ni lo que escribes, y no guarda ni envía nada. En los navegadores solo mira la barra de direcciones (y no mientras la escribes), para las palabras bloqueadas.</string>
 
     <!-- Desbloqueo con saldo (Fase 3b) -->
     <string name="desbloqueado_quedan">🔓 Apps libres · quedan %1$s</string>
@@ -205,7 +226,7 @@
 
     <!-- Cuándo bloquear: horario y lugar (v1.4) -->
     <string name="condiciones_titulo">Cuándo bloquear (horario y lugar)</string>
-    <string name="condiciones_desc">Sin reglas, el bloqueo de apps y secciones funciona siempre. Con reglas, solo cuando se cumple alguna; fuera de ellas quedan libres sin gastar saldo. Las sesiones de estudio bloquean siempre y la protección del teléfono no cambia.</string>
+    <string name="condiciones_desc">Sin reglas, el bloqueo de apps y secciones funciona siempre. Con reglas, solo cuando se cumple alguna; fuera de ellas quedan libres sin gastar saldo. Cada regla puede usar la lista general o tener su propia lista de apps y secciones. Las sesiones de estudio y el bloqueo rápido bloquean todo lo marcado, y la protección del teléfono no cambia.</string>
     <string name="condiciones_ahora_siempre">Ahora: sin reglas, el bloqueo funciona siempre</string>
     <string name="condiciones_ahora_bloqueo">Ahora: se cumple una regla · bloqueo activo</string>
     <string name="condiciones_ahora_libre">Ahora: ninguna regla se cumple · apps y secciones libres</string>
@@ -241,6 +262,12 @@
     <string name="lugar_dentro">estás dentro</string>
     <string name="lugar_fuera">estás fuera</string>
     <string name="lugar_desconocido">sin datos (cuenta como dentro)</string>
+    <string name="condiciones_lista_propia">Lista propia para esta regla</string>
+    <string name="condiciones_lista_general_ayuda">Bloquea la lista general (apps y secciones marcadas en esta pantalla).</string>
+    <string name="condiciones_elegir_apps">Elegir apps (%1$d)</string>
+    <string name="condiciones_apps_titulo">Apps que bloquea esta regla</string>
+    <string name="condiciones_usa_general">lista general</string>
+    <string name="condiciones_usa_propia">lista propia: %1$d apps, %2$d secciones</string>
     <string name="lugar_distancia">a %1$d m (±%2$d m), %3$s</string>
     <string name="condiciones_comprobar">Comprobar ubicación ahora</string>
     <string name="condiciones_comprobando">Comprobando ubicación…</string>

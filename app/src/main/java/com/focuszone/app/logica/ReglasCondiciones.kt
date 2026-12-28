@@ -14,6 +14,9 @@ import java.time.LocalDateTime
  *  - Si no se sabe donde estas (ubicacion apagada, sin permiso...), cuenta
  *    como "dentro": si no, apagar la ubicacion seria una salida facil.
  *  - Las sesiones de estudio bloquean siempre (eso no pasa por aqui).
+ *  - Desde la v1.7 cada regla puede tener SU PROPIA lista de apps y de
+ *    secciones (p. ej. "Biblioteca": todo; "Tardes en casa": solo redes).
+ *    Sin lista propia (null), la regla usa la lista general.
  *
  * Sin nada de Android: probado en ReglasCondicionesTest.
  */
@@ -42,12 +45,18 @@ object ReglasCondiciones {
     /** Un circulo en el mapa: centro (latitud, longitud) y radio en metros. */
     data class Lugar(val latitud: Double, val longitud: Double, val radioMetros: Int)
 
+    /**
+     * @param apps paquetes que bloquea esta regla; null = la lista general.
+     * @param secciones secciones que bloquea esta regla; null = las generales.
+     */
     data class Condicion(
         val id: Long,
         val nombre: String,
         val activa: Boolean = true,
         val horario: Horario? = null,
-        val lugar: Lugar? = null
+        val lugar: Lugar? = null,
+        val apps: Set<String>? = null,
+        val secciones: Set<Subventana>? = null
     )
 
     // --- Comprobacion activa de la ubicacion -------------------------------
@@ -136,15 +145,56 @@ object ReglasCondiciones {
         return activas.any { cumple(it, ahora, estado(it.id)) }
     }
 
+    /**
+     * Lo que hay que bloquear ahora (apps o secciones, segun [propia]).
+     *  - Sin reglas encendidas: la lista [general], siempre.
+     *  - Con reglas: la union de las listas de las reglas que se cumplen
+     *    ahora (cada una con la suya, o la general si no tiene propia).
+     *    Si no se cumple ninguna: nada.
+     */
+    fun <T> listaVigente(
+        condiciones: List<Condicion>,
+        ahora: LocalDateTime,
+        estado: (Long) -> EstadoLugar,
+        general: Set<T>,
+        propia: (Condicion) -> Set<T>?
+    ): Set<T> {
+        val activas = vigentes(condiciones)
+        if (activas.isEmpty()) return general
+        return activas.filter { cumple(it, ahora, estado(it.id)) }
+            .flatMap { propia(it) ?: general }
+            .toSet()
+    }
+
+    /**
+     * Todo lo marcado en cualquier lista: la general y las propias de las
+     * reglas encendidas. Lo que bloquean una sesion de estudio o un bloqueo rapido.
+     */
+    fun <T> todas(condiciones: List<Condicion>, general: Set<T>, propia: (Condicion) -> Set<T>?): Set<T> =
+        general + vigentes(condiciones).flatMap { propia(it) ?: emptySet() }
+
+    fun listaVigenteApps(c: List<Condicion>, ahora: LocalDateTime, estado: (Long) -> EstadoLugar, general: Set<String>) =
+        listaVigente(c, ahora, estado, general) { it.apps }
+
+    fun listaVigenteSecciones(c: List<Condicion>, ahora: LocalDateTime, estado: (Long) -> EstadoLugar, general: Set<Subventana>) =
+        listaVigente(c, ahora, estado, general) { it.secciones }
+
     // --- Guardar como texto ----------------------------------------------
-    // Una regla por linea: id;activa;dias;inicio;fin;lat;lon;radio;nombre
-    // ("-" si no tiene horario o lugar). El nombre va al final para que
-    // pueda contener cualquier cosa salvo saltos de linea.
+    // Una regla por linea (v2, desde la v1.7):
+    //   v2;id;activa;dias;inicio;fin;lat;lon;radio;apps;secciones;nombre
+    // ("-" si no tiene horario o lugar; "*" si usa la lista general; si no,
+    // los paquetes o secciones separados por comas). El nombre va al final
+    // para que pueda contener cualquier cosa salvo saltos de linea.
+    // Las lineas viejas (v1, sin "v2;" ni listas) se siguen leyendo.
+
+    private const val VERSION_2 = "v2"
+    private const val LISTA_GENERAL = "*"
 
     fun codificar(condiciones: List<Condicion>): String = condiciones.joinToString("\n") { c ->
         val h = c.horario
         val l = c.lugar
         listOf(
+            VERSION_2,
             c.id.toString(),
             if (c.activa) "1" else "0",
             h?.dias?.sorted()?.joinToString("") { it.value.toString() }?.ifEmpty { "0" } ?: "-",
@@ -153,6 +203,8 @@ object ReglasCondiciones {
             l?.latitud?.toString() ?: "-",
             l?.longitud?.toString() ?: "-",
             l?.radioMetros?.toString() ?: "-",
+            c.apps?.sorted()?.joinToString(",") ?: LISTA_GENERAL,
+            c.secciones?.map { it.name }?.sorted()?.joinToString(",") ?: LISTA_GENERAL,
             c.nombre.replace('\n', ' ').replace('\r', ' ')
         ).joinToString(";")
     }
@@ -161,8 +213,9 @@ object ReglasCondiciones {
     fun decodificar(texto: String?): List<Condicion> {
         if (texto.isNullOrBlank()) return emptyList()
         return texto.lines().mapNotNull { linea ->
-            val p = linea.split(";", limit = 9)
-            if (p.size < 9) return@mapNotNull null
+            val v2 = linea.startsWith("$VERSION_2;")
+            val p = if (v2) linea.removePrefix("$VERSION_2;").split(";", limit = 11) else linea.split(";", limit = 9)
+            if (p.size < (if (v2) 11 else 9)) return@mapNotNull null
             try {
                 val horario = if (p[2] == "-") null else Horario(
                     dias = p[2].mapNotNull { it.digitToIntOrNull()?.takeIf { d -> d in 1..7 }?.let(DayOfWeek::of) }.toSet(),
@@ -174,7 +227,15 @@ object ReglasCondiciones {
                     longitud = p[6].toDouble(),
                     radioMetros = p[7].toInt().coerceIn(RADIO_MINIMO, RADIO_MAXIMO)
                 )
-                Condicion(p[0].toLong(), p[8], p[1] == "1", horario, lugar)
+                if (v2) {
+                    val apps = if (p[8] == LISTA_GENERAL) null else p[8].split(",").filter { it.isNotBlank() }.toSet()
+                    val secciones = if (p[9] == LISTA_GENERAL) null else p[9].split(",").mapNotNull { nombre ->
+                        Subventana.entries.firstOrNull { it.name == nombre }
+                    }.toSet()
+                    Condicion(p[0].toLong(), p[10], p[1] == "1", horario, lugar, apps, secciones)
+                } else {
+                    Condicion(p[0].toLong(), p[8], p[1] == "1", horario, lugar)
+                }
             } catch (e: NumberFormatException) {
                 null
             }

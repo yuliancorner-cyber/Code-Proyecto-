@@ -52,6 +52,8 @@ object CondicionesBloqueo {
         // Si cambio el lugar, lo que sabiamos de el ya no vale.
         if (anterior?.lugar != condicion.lugar) olvidarEstado(context, condicion.id)
         UbicacionBloqueo.registrar(context)
+        // Una regla con lista propia puede ser lo unico marcado: el guardian debe vigilar.
+        ServicioGuardian.actualizar(context)
     }
 
     fun eliminar(context: Context, id: Long) {
@@ -60,6 +62,7 @@ object CondicionesBloqueo {
         persistir(context)
         olvidarEstado(context, id)
         UbicacionBloqueo.registrar(context)
+        ServicioGuardian.actualizar(context)
     }
 
     fun alternar(context: Context, id: Long) {

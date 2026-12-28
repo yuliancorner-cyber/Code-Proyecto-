@@ -16,9 +16,10 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.focuszone.app.R
 import com.focuszone.app.bloqueo.ClaveAcceso
-import com.focuszone.app.bloqueo.ModoDormir
+import com.focuszone.app.bloqueo.BloqueoActual
 import com.focuszone.app.bloqueo.SolicitudDesbloqueo
 import com.focuszone.app.logica.EstadoSesion
+import com.focuszone.app.sesion.AccesoRapido
 import com.focuszone.app.sesion.SesionActual
 import com.focuszone.app.ui.componentes.recordarSaldoHoy
 import kotlinx.coroutines.delay
@@ -65,13 +66,24 @@ fun AppFocusZone() {
         enSegundoPlanoDesde = 0L
     }
 
-    // Modo dormir: ⚙ queda cerrada. Si estaba abierta cuando empezo, se cierra sola.
+    // Boton "Sesión de estudio" del panel rapido: vuelve a la pantalla de inicio,
+    // que es la que arranca la sesion.
+    val pedidoSesion by AccesoRapido.pedidoSesion.collectAsStateWithLifecycle()
+    LaunchedEffect(pedidoSesion) {
+        if (pedidoSesion != 0L && extra != PantallaExtra.NINGUNA) {
+            extra = PantallaExtra.NINGUNA
+            configDesbloqueada = false
+        }
+    }
+
+    // Modo dormir o bloqueo rapido: ⚙ queda cerrada. Si estaba abierta cuando empezo, se cierra sola.
     LaunchedEffect(extra) {
         while (extra == PantallaExtra.BLOQUEO || extra == PantallaExtra.CAMBIAR_CLAVE) {
-            if (ModoDormir.configuracionBloqueada(context)) {
+            val motivo = BloqueoActual.motivoConfigCerrada(context)
+            if (motivo != null) {
                 extra = PantallaExtra.NINGUNA
                 configDesbloqueada = false
-                Toast.makeText(context, context.getString(R.string.dormir_config_cerrada), Toast.LENGTH_LONG).show()
+                Toast.makeText(context, context.getString(motivo), Toast.LENGTH_LONG).show()
             }
             delay(15_000L)
         }
@@ -118,8 +130,9 @@ fun AppFocusZone() {
                     onIniciar = { meta -> SesionActual.iniciar(context, meta) },
                     onCancelar = { SesionActual.abandonar(context) },
                     onAbrirBloqueo = {
-                        if (ModoDormir.configuracionBloqueada(context)) {
-                            Toast.makeText(context, context.getString(R.string.dormir_config_cerrada), Toast.LENGTH_LONG).show()
+                        val motivo = BloqueoActual.motivoConfigCerrada(context)
+                        if (motivo != null) {
+                            Toast.makeText(context, context.getString(motivo), Toast.LENGTH_LONG).show()
                         } else {
                             extra = PantallaExtra.BLOQUEO
                         }

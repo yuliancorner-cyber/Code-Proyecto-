@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.net.ConnectivityManager
+import android.os.Build
 import android.os.Handler
 import android.os.SystemClock
 import android.provider.Settings
@@ -41,9 +42,13 @@ object FiltroDns {
 
     /** El servidor de DNS privado en uso (p. ej. "abc123.dns.nextdns.io"), o null si no hay. */
     fun servidorActual(context: Context): String? = try {
-        val conexiones = context.getSystemService(ConnectivityManager::class.java)
-        val red = conexiones.activeNetwork
-        red?.let { conexiones.getLinkProperties(it)?.privateDnsServerName }
+        // El DNS privado existe desde Android 9 (API 28).
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            null
+        } else {
+            val conexiones = context.getSystemService(ConnectivityManager::class.java)
+            conexiones.activeNetwork?.let { conexiones.getLinkProperties(it)?.privateDnsServerName }
+        }
     } catch (e: Exception) {
         null
     }

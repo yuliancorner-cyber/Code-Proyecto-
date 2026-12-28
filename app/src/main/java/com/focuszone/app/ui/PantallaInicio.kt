@@ -53,6 +53,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.focuszone.app.R
 import com.focuszone.app.bloqueo.AppsBloqueadas
+import com.focuszone.app.bloqueo.BloqueoRapido
 import com.focuszone.app.bloqueo.CondicionesBloqueo
 import com.focuszone.app.bloqueo.ModoDormir
 import com.focuszone.app.bloqueo.RevisorDormir
@@ -60,9 +61,11 @@ import com.focuszone.app.bloqueo.SeccionesBloqueadas
 import com.focuszone.app.bloqueo.SolicitudDesbloqueo
 import com.focuszone.app.bloqueo.Desbloqueo
 import com.focuszone.app.logica.EstadoSesion
+import com.focuszone.app.logica.ReglasBloqueoRapido
 import com.focuszone.app.logica.ReglasCondiciones
 import com.focuszone.app.logica.ReglasDormir
 import com.focuszone.app.logica.Recompensa
+import com.focuszone.app.sesion.AccesoRapido
 import com.focuszone.app.ui.componentes.MantenerPantallaEncendida
 import com.focuszone.app.ui.componentes.VistaCamara
 import com.focuszone.app.ui.componentes.ZonaEnfoque
@@ -70,7 +73,9 @@ import com.focuszone.app.ui.componentes.formatearTiempo
 import com.focuszone.app.ui.componentes.recordarSegundosDesbloqueo
 import com.focuszone.app.ui.theme.AmbarAlerta
 import com.focuszone.app.ui.theme.VerdeEnfoque
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneId
 import kotlinx.coroutines.delay
 
 // Paneles oscuros translucidos: se leen bien sobre cualquier imagen de camara.
@@ -103,7 +108,6 @@ fun PantallaInicio(
     val permisos = recordarEstadoPermisos()
     val appsBloqueadas by remember { AppsBloqueadas.observar(context) }.collectAsStateWithLifecycle()
     val secciones by remember { SeccionesBloqueadas.observar(context) }.collectAsStateWithLifecycle()
-    val bloqueoListo = permisos.accesibilidadFuncionando && (appsBloqueadas.isNotEmpty() || secciones.isNotEmpty())
     // Reglas de horario/lugar: si ahora no se cumple ninguna, todo esta libre.
     // Se recalcula cada 30 s para que cambie solo al empezar o acabar un horario.
     val reglas by remember { CondicionesBloqueo.observar(context) }.collectAsStateWithLifecycle()
@@ -115,9 +119,19 @@ fun PantallaInicio(
             ahoraReglas = LocalDateTime.now()
         }
     }
-    val librePorReglas = !ReglasCondiciones.bloqueoVigente(reglas, ahoraReglas) {
+    // Lo marcado en cualquier lista (general o propia de una regla) y lo que toca ahora.
+    val todasApps = ReglasCondiciones.todas(reglas, appsBloqueadas) { it.apps }
+    val todasSecciones = ReglasCondiciones.todas(reglas, secciones) { it.secciones }
+    val bloqueoListo = permisos.accesibilidadFuncionando && (todasApps.isNotEmpty() || todasSecciones.isNotEmpty())
+    val estadoLugar: (Long) -> ReglasCondiciones.EstadoLugar = {
         estadosLugar[it] ?: ReglasCondiciones.EstadoLugar.DESCONOCIDO
     }
+    val appsAhora = ReglasCondiciones.listaVigenteApps(reglas, ahoraReglas, estadoLugar, appsBloqueadas)
+    val seccionesAhora = ReglasCondiciones.listaVigenteSecciones(reglas, ahoraReglas, estadoLugar, secciones)
+    val librePorReglas = appsAhora.isEmpty() && seccionesAhora.isEmpty()
+    // Bloqueo rapido (boton del panel de ajustes rapidos): no se puede cancelar.
+    val rapidoHasta by remember { BloqueoRapido.observar(context) }.collectAsStateWithLifecycle()
+    val rapidoActivo = ReglasBloqueoRapido.activo(rapidoHasta, System.currentTimeMillis())
     // Modo dormir: manda sobre el resto de avisos.
     val configDormir by remember { ModoDormir.observar(context) }.collectAsStateWithLifecycle()
     val (faseDormir, nocheDormir) = ReglasDormir.estado(configDormir, ahoraReglas)
@@ -128,10 +142,14 @@ fun PantallaInicio(
             stringResource(R.string.inicio_dormir_noche, RevisorDormir.hora(nocheDormir.fin))
         faseDormir == ReglasDormir.Fase.MANANA && nocheDormir != null ->
             stringResource(R.string.inicio_dormir_manana, RevisorDormir.hora(nocheDormir.finManana))
+        rapidoActivo -> stringResource(
+            R.string.inicio_rapido,
+            RevisorDormir.hora(LocalDateTime.ofInstant(Instant.ofEpochMilli(rapidoHasta), ZoneId.systemDefault()))
+        )
         bloqueoListo && librePorReglas -> stringResource(R.string.inicio_bloqueo_libre)
-        bloqueoListo && secciones.isNotEmpty() ->
-            stringResource(R.string.inicio_bloqueo_activo_secciones, appsBloqueadas.size, secciones.size)
-        bloqueoListo -> stringResource(R.string.inicio_bloqueo_activo, appsBloqueadas.size)
+        bloqueoListo && seccionesAhora.isNotEmpty() ->
+            stringResource(R.string.inicio_bloqueo_activo_secciones, appsAhora.size, seccionesAhora.size)
+        bloqueoListo -> stringResource(R.string.inicio_bloqueo_activo, appsAhora.size)
         permisos.accesibilidadDetenida -> stringResource(R.string.inicio_bloqueo_detenido)
         else -> stringResource(R.string.inicio_bloqueo_configurar)
     }
@@ -153,7 +171,13 @@ fun PantallaInicio(
     }
 
     // --- Meta elegida (rememberSaveable: sobrevive a girar la pantalla) ------
-    var metaElegida by rememberSaveable { mutableIntStateOf(Recompensa.META_POR_DEFECTO) }
+    // Empieza con la ultima meta que usaste (la que usa tambien el boton del panel rapido).
+    var metaElegida by rememberSaveable {
+        mutableIntStateOf(
+            AccesoRapido.ultimaMeta(context, Recompensa.META_POR_DEFECTO)
+                .takeIf { it in Recompensa.METAS_MINUTOS } ?: Recompensa.META_POR_DEFECTO
+        )
+    }
 
     // --- Permiso de notificaciones (Android 13+), se pide al iniciar ---------
     // Aunque lo rechaces, la sesion arranca igual (solo no veras la notificacion).
@@ -162,6 +186,7 @@ fun PantallaInicio(
     ) { _ -> onIniciar(metaElegida) }
 
     val alPulsarIniciar: () -> Unit = {
+        AccesoRapido.guardarMeta(context, metaElegida)
         val faltaPermiso = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
@@ -170,6 +195,12 @@ fun PantallaInicio(
         } else {
             onIniciar(metaElegida)
         }
+    }
+
+    // Boton "Sesión de estudio" del panel de ajustes rapidos: arranca sola.
+    val pedidoSesion by AccesoRapido.pedidoSesion.collectAsStateWithLifecycle()
+    LaunchedEffect(pedidoSesion) {
+        if (pedidoSesion != 0L && esperando == null && AccesoRapido.tomarPedido()) alPulsarIniciar()
     }
 
     if (esperando != null) MantenerPantallaEncendida()
@@ -199,7 +230,7 @@ fun PantallaInicio(
                 segundosDesbloqueo = recordarSegundosDesbloqueo(),
                 onBloquearYa = { Desbloqueo.cerrar(context) },
                 // Desbloquear sin intentar abrir una app (p. ej. Instagram con "solo chats").
-                onDesbloquear = if (esperando == null && bloqueoListo && !librePorReglas &&
+                onDesbloquear = if (esperando == null && bloqueoListo && !librePorReglas && !rapidoActivo &&
                     faseDormir == ReglasDormir.Fase.LIBRE && saldoHoy > 0
                 ) {
                     { SolicitudDesbloqueo.pedir(context.packageName) }

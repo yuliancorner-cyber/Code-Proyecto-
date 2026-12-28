@@ -126,7 +126,7 @@ object ModoDormir {
     fun esRedOJuego(context: Context, paquete: String): Boolean =
         !AppsInstaladas.protegida(paquete) && (
             paquete in ReglasDormir.REDES ||
-                AppsBloqueadas.contiene(context, paquete) ||
+                BloqueoActual.vigila(context, paquete) ||
                 esJuego(context, paquete)
             )
 

@@ -23,6 +23,7 @@ import com.focuszone.app.R
 import com.focuszone.app.logica.MotorSoloChats
 import com.focuszone.app.logica.ReglasDormir
 import com.focuszone.app.logica.ReglasAjustes
+import com.focuszone.app.logica.ReglasPalabras
 import com.focuszone.app.logica.ReglasSubventanas
 import com.focuszone.app.logica.Subventana
 import com.focuszone.app.logica.VistaApp
@@ -30,6 +31,8 @@ import com.focuszone.app.sesion.SesionActual
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.time.Instant
+import java.time.ZoneId
 
 /**
  * Servicio de accesibilidad que bloquea las apps distractoras.
@@ -91,6 +94,22 @@ class ServicioBloqueo : AccessibilityService() {
          * por ejemplo, a veces no avisa).
          */
         private const val INTERVALO_SOLO_CHATS_MS = 300L
+
+        /**
+         * Los navegadores cambian la pantalla sin parar mientras cargan o
+         * desplazas: la direccion se mira como mucho una vez cada este rato.
+         */
+        private const val RETRASO_ESCANEO_NAVEGADOR_MS = 500L
+
+        /** En el navegador: tras volver atras por una palabra, esperar este rato (la pagina cambia). */
+        private const val PAUSA_TRAS_PALABRA_MS = 1_500L
+
+        /** Si una palabra vuelve a salir tantas veces seguidas (en [VENTANA_PALABRAS_MS]), al inicio. */
+        private const val MAX_ATRAS_PALABRA = 3
+        private const val VENTANA_PALABRAS_MS = 8_000L
+
+        /** Momentos en que se mira que app quedo a la vista tras usar el panel de ajustes rapidos. */
+        private val ESPERAS_CIERRE_PANEL_MS = listOf(500L, 1_500L, 3_000L, 6_000L)
 
         /** Tras sacarte de una seccion, no volver a mirar en este rato (la app aun se esta cerrando). */
         private const val PAUSA_TRAS_BLOQUEO_MS = 2_500L
@@ -155,6 +174,20 @@ class ServicioBloqueo : AccessibilityService() {
          * lo mato para ahorrar bateria): asi la app lo detecta y te avisa.
          */
         val funcionando: StateFlow<Boolean> = _funcionando.asStateFlow()
+
+        /** El servicio en marcha (para pedirle una revision desde fuera). */
+        @Volatile
+        private var instancia: ServicioBloqueo? = null
+
+        /**
+         * Al empezar un bloqueo rapido desde el panel de ajustes rapidos: si
+         * detras del panel habia una app bloqueada, te saca. Se mira varias
+         * veces porque el panel y su menu tardan en cerrarse.
+         */
+        fun revisarAlCerrarPanel() {
+            val servicio = instancia ?: return
+            ESPERAS_CIERRE_PANEL_MS.forEach { servicio.manejador.postDelayed(servicio.revisarLoQueSeVe, it) }
+        }
     }
 
     private val manejador = Handler(Looper.getMainLooper())
@@ -167,6 +200,8 @@ class ServicioBloqueo : AccessibilityService() {
     private var claseActual: String? = null
 
     private var escaneoPendiente = false
+    private var ultimoBloqueoPalabraMs = 0L
+    private var atrasPorPalabraSeguidos = 0
     private var ultimoBloqueoSeccionMs = 0L
     private val motorSoloChats = MotorSoloChats()
 
@@ -252,8 +287,28 @@ class ServicioBloqueo : AccessibilityService() {
             val paquete = paqueteActual
             if (paquete != null && ReglasAjustes.vigila(paquete) && ProteccionTelefono.vigente(this)) {
                 revisarAjustes(paquete)
+            } else if (paquete != null && PalabrasBloqueadas.esNavegador(this, paquete)) {
+                revisarNavegador(paquete)
             } else {
                 escanearSecciones()
+            }
+        }
+    }
+
+    /**
+     * Mira que app esta de verdad en pantalla, sin fiarse de [paqueteActual]:
+     * el menu del panel de ajustes rapidos es una ventana de FocusZone, y al
+     * cerrarse Android no siempre avisa de que vuelves a la app de detras.
+     */
+    private val revisarLoQueSeVe = Runnable {
+        sinCaerse {
+            val raiz = rootInActiveWindow
+            val paquete = raiz?.packageName?.toString()
+            raiz?.let(::reciclar)
+            if (paquete != null && !esVentanaDelSistema(paquete)) {
+                if (paquete != paqueteActual) claseActual = null
+                paqueteActual = paquete
+                revisar(paquete)
             }
         }
     }
@@ -277,8 +332,11 @@ class ServicioBloqueo : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         _funcionando.value = true
+        instancia = this
         // Si el guardian no estaba corriendo (p. ej. tras un reinicio), lo arranca.
         ServicioGuardian.iniciar(this)
+        // Por si instalaste otro navegador desde la ultima vez.
+        PalabrasBloqueadas.olvidarNavegadores()
         vigilanteDns = FiltroDns.vigilarCambios(this, manejador)
         FiltroDns.restaurarSiHaceFalta(this)
         manejador.removeCallbacks(vigilanciaDormir)
@@ -320,6 +378,9 @@ class ServicioBloqueo : AccessibilityService() {
                     programarEscaneo(RETRASO_ESCANEO_AJUSTES_MS)
                 } else if (ReglasSubventanas.vigila(paquete)) {
                     programarEscaneo()
+                } else if (PalabrasBloqueadas.esNavegador(this, paquete) && PalabrasBloqueadas.vigentes(this)) {
+                    // Cambio la pagina (o la barra de direcciones): mirar la direccion.
+                    programarEscaneo(RETRASO_ESCANEO_NAVEGADOR_MS)
                 }
             }
         }
@@ -361,10 +422,14 @@ class ServicioBloqueo : AccessibilityService() {
             FiltroDns.restaurarSiHaceFalta(this)
         }
         if (AppsInstaladas.protegida(paquete)) return
-        if (AppsBloqueadas.contiene(this, paquete)) {
+        if (BloqueoActual.vigila(this, paquete)) {
+            // Esta en alguna lista (general o de una regla): aplicarReglas decide si toca ahora.
             aplicarReglas(paquete, seccion = null)
         } else if (ReglasSubventanas.vigila(paquete)) {
             // La app no esta bloqueada entera: hay que mirar en que seccion estas.
+            programarEscaneo()
+        } else if (PalabrasBloqueadas.esNavegador(this, paquete) && PalabrasBloqueadas.vigentes(this)) {
+            // Navegador: mirar si la direccion tiene una palabra bloqueada.
             programarEscaneo()
         }
     }
@@ -373,8 +438,14 @@ class ServicioBloqueo : AccessibilityService() {
     private fun aplicarReglas(paquete: String, seccion: Subventana?) {
         when {
             SesionActual.bloqueoActivo -> bloquearPorSesion(paquete, seccion)
+            BloqueoRapido.activo(this) -> bloquearPorBloqueoRapido(paquete, seccion)
             ReglasDormir.redesBloqueadas(ModoDormir.fase(this)) -> bloquearPorDormir(paquete, seccion)
-            !CondicionesBloqueo.bloqueoVigente(this) -> esperarCondiciones()
+            // Ninguna regla de horario/lugar con esta app (o seccion) se cumple ahora: libre.
+            !BloqueoActual.bloqueadaAhora(this, paquete, seccion) -> {
+                esperarCondiciones()
+                // La app entera esta libre, pero alguna de sus secciones puede no estarlo.
+                if (seccion == null && ReglasSubventanas.vigila(paquete)) programarEscaneo()
+            }
             Desbloqueo.activo(this) -> programarRevision()
             else -> bloquearPorSaldo(paquete, seccion)
         }
@@ -391,12 +462,6 @@ class ServicioBloqueo : AccessibilityService() {
             manejador.post(revisarCondiciones)
         }
     }
-
-    /** true si ahora, por sesion, modo dormir o horario/lugar, toca bloquear. */
-    private fun bloqueoVigente(): Boolean =
-        SesionActual.bloqueoActivo ||
-            ReglasDormir.redesBloqueadas(ModoDormir.fase(this)) ||
-            CondicionesBloqueo.bloqueoVigente(this)
 
     /**
      * De noche, una app no permitida: al inicio y pantalla bloqueada, sin
@@ -459,9 +524,9 @@ class ServicioBloqueo : AccessibilityService() {
         val fase = ModoDormir.fase(this)
         if (fase == ReglasDormir.Fase.NOCHE) return !ModoDormir.permitidaDeNoche(this, paquete)
         if (ReglasDormir.redesBloqueadas(fase) && ModoDormir.esRedOJuego(this, paquete)) return true
-        if (!AppsBloqueadas.contiene(this, paquete)) return false
-        if (SesionActual.bloqueoActivo) return true
-        if (!CondicionesBloqueo.bloqueoVigente(this)) return false
+        if (!BloqueoActual.vigila(this, paquete)) return false
+        if (BloqueoActual.estricto(this)) return true
+        if (!BloqueoActual.bloqueadaAhora(this, paquete, null)) return false
         return !Desbloqueo.activo(this)
     }
 
@@ -481,6 +546,14 @@ class ServicioBloqueo : AccessibilityService() {
             getString(R.string.bloqueo_aviso_seccion, getString(SeccionesBloqueadas.nombre(seccion)))
         }
         avisar(texto)
+        salirYMostrarFocusZone(seccion)
+    }
+
+    /** Bloqueo rapido en marcha: como una sesion, pero el aviso dice hasta cuando. */
+    private fun bloquearPorBloqueoRapido(paquete: String, seccion: Subventana?) {
+        val nombre = if (seccion == null) nombreDe(paquete) else getString(SeccionesBloqueadas.nombre(seccion))
+        val hasta = Instant.ofEpochMilli(BloqueoRapido.hasta(this)).atZone(ZoneId.systemDefault()).toLocalDateTime()
+        avisar(getString(R.string.rapido_aviso, nombre, RevisorDormir.hora(hasta)))
         salirYMostrarFocusZone(seccion)
     }
 
@@ -530,15 +603,21 @@ class ServicioBloqueo : AccessibilityService() {
             return
         }
         if (!ReglasSubventanas.vigila(paquete)) return
-        // Si la app entera esta bloqueada, ya se encarga revisar().
-        if (AppsBloqueadas.contiene(this, paquete)) return
-        val activas = SeccionesBloqueadas.actuales(this).intersect(ReglasSubventanas.de(paquete))
-        if (activas.isEmpty()) {
+        // Si la app entera esta bloqueada ahora, ya se encarga revisar().
+        if (BloqueoActual.vigila(this, paquete) && BloqueoActual.bloqueadaAhora(this, paquete, null)) return
+        val marcadas = BloqueoActual.todasLasSecciones(this).intersect(ReglasSubventanas.de(paquete))
+        if (marcadas.isEmpty()) {
             quitarCortina()
             return
         }
+        // Las que tocan ahora. En la transicion y la mañana del modo dormir, todas.
+        val activas = if (ReglasDormir.redesBloqueadas(ModoDormir.fase(this))) {
+            marcadas
+        } else {
+            BloqueoActual.seccionesAhora(this).intersect(marcadas)
+        }
         // Fuera de horario/lugar: nada que vigilar por ahora (ni cortina).
-        if (!bloqueoVigente()) {
+        if (activas.isEmpty()) {
             quitarCortina()
             esperarCondiciones()
             return
@@ -559,6 +638,84 @@ class ServicioBloqueo : AccessibilityService() {
         val seccion = ReglasSubventanas.detectar(vista, activas)
         Diagnostico.anotar(describir(vista, seccion))
         if (seccion != null) aplicarReglas(paquete, seccion)
+    }
+
+    // ---------------------------------------------------------------------
+    // Palabras bloqueadas en el navegador
+    // ---------------------------------------------------------------------
+
+    /**
+     * Lee la barra de direcciones y, si la direccion tiene una palabra
+     * bloqueada, vuelve atras. Si la palabra vuelve a salir varias veces
+     * seguidas (p. ej. "atras" lleva a otro Short), al inicio.
+     */
+    private fun revisarNavegador(paquete: String) {
+        if (!PalabrasBloqueadas.vigentes(this)) return
+        val ahora = SystemClock.elapsedRealtime()
+        val desde = ahora - ultimoBloqueoPalabraMs
+        if (desde < PAUSA_TRAS_PALABRA_MS) {
+            programarEscaneo(PAUSA_TRAS_PALABRA_MS - desde)
+            return
+        }
+        val raiz = rootInActiveWindow ?: return
+        if (raiz.packageName?.toString() != paquete) {
+            reciclar(raiz)
+            return
+        }
+        val direccion = leerDireccion(raiz)
+        if (direccion == null) {
+            Diagnostico.anotar("Navegador · $paquete · barra de direcciones no encontrada (o la estás escribiendo)")
+            return
+        }
+        val palabra = ReglasPalabras.encontrar(direccion, PalabrasBloqueadas.actuales(this))
+        if (palabra == null) {
+            // Sin decir que pagina es: solo si el navegador enseña la direccion entera o solo el sitio.
+            val conRuta = '/' in direccion.substringAfter("://").trimEnd('/')
+            Diagnostico.anotar("Navegador · $paquete · libre (se ve ${if (conRuta) "la dirección entera" else "solo el sitio"})")
+            return
+        }
+
+        atrasPorPalabraSeguidos = if (desde < VENTANA_PALABRAS_MS) atrasPorPalabraSeguidos + 1 else 1
+        ultimoBloqueoPalabraMs = ahora
+        avisar(getString(R.string.palabra_bloqueada, palabra))
+        // En el diagnostico, solo el sitio (no la direccion entera) y la palabra.
+        val sitio = direccion.substringAfter("://").substringBefore('/')
+        if (atrasPorPalabraSeguidos >= MAX_ATRAS_PALABRA) {
+            atrasPorPalabraSeguidos = 0
+            Diagnostico.anotar("Navegador · $sitio · «$palabra» · INICIO")
+            performGlobalAction(GLOBAL_ACTION_HOME)
+        } else {
+            Diagnostico.anotar("Navegador · $sitio · «$palabra» · ATRÁS")
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            // Mirar otra vez despues: por si "atras" llevo a otra pagina bloqueada.
+            programarEscaneo(PAUSA_TRAS_PALABRA_MS)
+        }
+    }
+
+    /**
+     * El texto de la barra de direcciones, o null si no se encontro o la
+     * estas escribiendo (lo que tecleas no se mira). Devuelve los elementos leidos.
+     */
+    private fun leerDireccion(raiz: AccessibilityNodeInfo): String? {
+        var encontrada: String? = null
+        val pendientes = ArrayDeque<AccessibilityNodeInfo>()
+        pendientes.addLast(raiz)
+        var revisados = 0
+        while (pendientes.isNotEmpty()) {
+            val nodo = pendientes.removeFirst()
+            if (encontrada == null && revisados < MAX_NODOS) {
+                revisados++
+                val id = nodo.viewIdResourceName?.let(ReglasSubventanas::idCorto)
+                if (id != null && ReglasPalabras.esBarraDeDirecciones(id) && !nodo.isFocused) {
+                    encontrada = nodo.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                }
+                for (i in 0 until nodo.childCount) {
+                    nodo.getChild(i)?.let { pendientes.addLast(it) }
+                }
+            }
+            reciclar(nodo)
+        }
+        return encontrada
     }
 
     // ---------------------------------------------------------------------
@@ -890,12 +1047,14 @@ class ServicioBloqueo : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         _funcionando.value = false
+        if (instancia === this) instancia = null
         quitarCortina()
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
         _funcionando.value = false
+        if (instancia === this) instancia = null
         vigilanteDns?.let { contentResolver.unregisterContentObserver(it) }
         vigilanteDns = null
         quitarCortina()

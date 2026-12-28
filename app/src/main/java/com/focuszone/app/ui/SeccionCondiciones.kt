@@ -47,16 +47,20 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.focuszone.app.R
+import com.focuszone.app.bloqueo.AppsBloqueadas
 import com.focuszone.app.bloqueo.CondicionesBloqueo
 import com.focuszone.app.bloqueo.PermisosBloqueo
 import com.focuszone.app.bloqueo.ProteccionTelefono
 import com.focuszone.app.bloqueo.RevisorDormir
+import com.focuszone.app.bloqueo.SeccionesBloqueadas
 import com.focuszone.app.bloqueo.UbicacionBloqueo
 import com.focuszone.app.logica.ReglasCondiciones
 import com.focuszone.app.logica.ReglasCondiciones.Condicion
 import com.focuszone.app.logica.ReglasCondiciones.EstadoLugar
 import com.focuszone.app.logica.ReglasCondiciones.Horario
 import com.focuszone.app.logica.ReglasCondiciones.Lugar
+import com.focuszone.app.logica.Subventana
+import com.focuszone.app.ui.componentes.DialogoElegirApps
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDateTime
@@ -266,6 +270,19 @@ private fun FilaCondicion(
                     color = colores.onSurface.copy(alpha = 0.7f)
                 )
             }
+            Text(
+                "🔒 " + if (condicion.apps == null && condicion.secciones == null) {
+                    stringResource(R.string.condiciones_usa_general)
+                } else {
+                    stringResource(
+                        R.string.condiciones_usa_propia,
+                        condicion.apps?.size ?: 0,
+                        condicion.secciones?.size ?: 0
+                    )
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = colores.onSurface.copy(alpha = 0.7f)
+            )
             condicion.lugar?.let {
                 Text(
                     "📍 " + stringResource(R.string.condiciones_radio, it.radioMetros) + " · " + textoEstado(estado) +
@@ -314,6 +331,11 @@ private fun DialogoCondicion(
     var radio by remember { mutableIntStateOf(inicial.lugar?.radioMetros ?: ReglasCondiciones.RADIO_POR_DEFECTO) }
     var buscando by remember { mutableStateOf(false) }
     var errorUbicacion by remember { mutableStateOf(false) }
+    // Que bloquea: la lista general, o una propia (empieza como copia de la general).
+    var listaPropia by remember { mutableStateOf(inicial.apps != null || inicial.secciones != null) }
+    var apps by remember { mutableStateOf(inicial.apps ?: AppsBloqueadas.observar(context).value) }
+    var secciones by remember { mutableStateOf(inicial.secciones ?: SeccionesBloqueadas.actuales(context)) }
+    var eligiendoApps by remember { mutableStateOf(false) }
 
     val usarUbicacionActual: () -> Unit = {
         buscando = true
@@ -337,7 +359,9 @@ private fun DialogoCondicion(
         nombre = nombre.trim().ifEmpty { nombrePorDefecto },
         activa = inicial.activa,
         horario = if (conHorario) Horario(dias, inicio, fin) else null,
-        lugar = if (conLugar) centro?.copy(radioMetros = radio) else null
+        lugar = if (conLugar) centro?.copy(radioMetros = radio) else null,
+        apps = if (listaPropia) apps else null,
+        secciones = if (listaPropia) secciones else null
     )
     val puedeGuardar = ReglasCondiciones.valida(resultado) && (!conLugar || centro != null)
 
@@ -443,6 +467,25 @@ private fun DialogoCondicion(
                         color = colores.tertiary
                     )
                 }
+
+                // --- Que bloquea -------------------------------------------------
+                FilaMarcar(stringResource(R.string.condiciones_lista_propia), listaPropia) { listaPropia = it }
+                if (!listaPropia) {
+                    Text(
+                        stringResource(R.string.condiciones_lista_general_ayuda),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colores.onSurface.copy(alpha = 0.7f)
+                    )
+                } else {
+                    OutlinedButton(onClick = { eligiendoApps = true }) {
+                        Text(stringResource(R.string.condiciones_elegir_apps, apps.size))
+                    }
+                    Subventana.entries.forEach { seccion ->
+                        FilaMarcar(stringResource(SeccionesBloqueadas.nombre(seccion)), seccion in secciones) { marcar ->
+                            secciones = if (marcar) secciones + seccion else secciones - seccion
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
@@ -463,6 +506,16 @@ private fun DialogoCondicion(
             }
         }
     )
+
+    // Encima del dialogo de la regla: la lista de apps propia.
+    if (eligiendoApps) {
+        DialogoElegirApps(
+            titulo = stringResource(R.string.condiciones_apps_titulo),
+            marcadas = apps,
+            onAlternar = { paquete -> apps = if (paquete in apps) apps - paquete else apps + paquete },
+            onCerrar = { eligiendoApps = false }
+        )
+    }
 }
 
 @Composable

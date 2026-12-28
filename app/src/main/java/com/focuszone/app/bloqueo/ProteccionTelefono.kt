@@ -38,10 +38,12 @@ object ProteccionTelefono {
     /**
      * true si ahora mismo hay que vigilar Ajustes: activa y sin pausa, o
      * durante el modo dormir (entonces no hay pausa ni interruptor que valga).
+     * Durante un bloqueo rapido, una pausa que estuviera en marcha no cuenta.
      */
     fun vigente(context: Context, ahoraMillis: Long = System.currentTimeMillis()): Boolean {
         val (act, pausa) = flujos(context)
-        return (act.value && ahoraMillis >= pausa.value) || ModoDormir.configuracionBloqueada(context)
+        return (act.value && (ahoraMillis >= pausa.value || BloqueoRapido.activo(context, ahoraMillis))) ||
+            ModoDormir.configuracionBloqueada(context)
     }
 
     fun activar(context: Context, valor: Boolean) {
