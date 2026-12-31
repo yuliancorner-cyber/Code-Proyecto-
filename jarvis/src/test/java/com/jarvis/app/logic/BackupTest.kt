@@ -27,7 +27,9 @@ class BackupTest {
             alarmEnabled = true, alarmHour = 5, alarmMinute = 15, alarmDays = Days.WEEKDAYS,
             snoozeMinutes = 5, toneSeconds = 30, voiceEnabled = true, speechRate = 1.15f,
             voicePitch = 0.65f, voiceName = "en-gb-x-rjs-local",
-            checkInsEnabled = false
+            checkInsEnabled = false,
+            quickReplies = listOf("Te llamo luego", "Ya voy 🚗"), busyReply = "En reunión hasta las {time}",
+            afterBusyReply = "Ya salí, cuéntame", catchUpEnabled = false
         ),
         tasks = listOf(
             Task(
@@ -100,6 +102,18 @@ class BackupTest {
         val restored = BackupCodec.decode(json.toString()).habits
         assertEquals(listOf("480", "1260"), restored.map { it.askTimes })
         assertTrue(restored.all { it.reminderMinutes == null && it.askInCheckIns })
+    }
+
+    @Test
+    fun `old backups get the default quick replies`() {
+        val json = org.json.JSONObject(BackupCodec.encode(sample))
+        val settings = json.getJSONObject("settings")
+        for (key in listOf("quickReplies", "busyReply", "afterBusyReply", "catchUpEnabled")) settings.remove(key)
+        val restored = BackupCodec.decode(json.toString()).settings
+        assertEquals(QuickReplies.DEFAULTS, restored.quickReplies)
+        assertEquals(QuickReplies.DEFAULT_BUSY, restored.busyReply)
+        assertEquals(QuickReplies.DEFAULT_AFTER, restored.afterBusyReply)
+        assertTrue(restored.catchUpEnabled)
     }
 
     @Test

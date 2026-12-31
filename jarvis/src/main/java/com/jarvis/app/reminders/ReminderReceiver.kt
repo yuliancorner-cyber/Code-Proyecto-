@@ -65,6 +65,7 @@ class ReminderReceiver : BroadcastReceiver() {
             }
             // Una ronda fija de la v0.8 que quedo programada: ya no existen.
             ReminderScheduler.KIND_CHECKIN -> Unit
+            ReminderScheduler.KIND_CATCH_UP -> com.jarvis.app.inbox.CatchUp.fire(context)
         }
         // Deja programado el siguiente aviso (p. ej. el del habito de manana).
         ReminderScheduler.sync(context)

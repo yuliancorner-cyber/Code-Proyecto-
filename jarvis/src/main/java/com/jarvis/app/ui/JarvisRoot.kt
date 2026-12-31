@@ -28,7 +28,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jarvis.app.data.AppGraph
+import com.jarvis.app.logic.CatchUpLogic
 import com.jarvis.app.logic.NoteCategory
+import com.jarvis.app.Routes
+import androidx.compose.runtime.LaunchedEffect
 import com.jarvis.app.ui.theme.Black
 import com.jarvis.app.ui.theme.Cyan
 import com.jarvis.app.ui.theme.CyanContainer
@@ -56,6 +59,7 @@ private sealed interface Overlay {
     data class ProjectEdit(val id: Long?) : Overlay
     data object Ask : Overlay
     data class InboxThread(val pkg: String, val conversation: String) : Overlay
+    data class CatchUp(val since: Long) : Overlay
 }
 
 /**
@@ -92,6 +96,14 @@ fun JarvisRoot() {
         var stack by remember { mutableStateOf(listOf<Overlay>()) }
         val open: (Overlay) -> Unit = { stack = stack + it }
         val close = { stack = stack.dropLast(1) }
+
+        // Al tocar el aviso de "Catch up" (con la app cerrada o abierta).
+        val route by Routes.pending.collectAsStateWithLifecycle()
+        LaunchedEffect(route) {
+            val r = route as? Routes.Route.CatchUp ?: return@LaunchedEffect
+            stack = stack.filterNot { it is Overlay.CatchUp } + Overlay.CatchUp(r.since)
+            Routes.consume()
+        }
 
         when (val current = stack.lastOrNull()) {
             is Overlay.TaskEdit -> TaskEditorScreen(
@@ -143,6 +155,12 @@ fun JarvisRoot() {
                 conversation = current.conversation,
                 settings = settings,
                 onClose = close
+            )
+            is Overlay.CatchUp -> CatchUpScreen(
+                since = current.since,
+                settings = settings,
+                onClose = close,
+                onOpenThread = { pkg, chat -> open(Overlay.InboxThread(pkg, chat)) }
             )
             null -> {
                 // En cualquier pestana que no sea la primera, "atras" vuelve a Today.
@@ -213,7 +231,8 @@ fun JarvisRoot() {
                                 inbox = inbox,
                                 inboxEnabled = settings.inboxEnabled,
                                 onOpenThread = { pkg, chat -> open(Overlay.InboxThread(pkg, chat)) },
-                                onSetupInbox = { tab = Tab.SETTINGS }
+                                onSetupInbox = { tab = Tab.SETTINGS },
+                                onCatchUp = { open(Overlay.CatchUp(System.currentTimeMillis() - CatchUpLogic.RECENT_MS)) }
                             )
                             Tab.SETTINGS -> SettingsScreen(
                                 data = data,

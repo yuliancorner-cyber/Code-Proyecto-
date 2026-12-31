@@ -382,7 +382,8 @@ class FakeCalendar : ContentProvider() {
             allDay: Boolean = false,
             location: String = "",
             status: Int = CalendarContract.Events.STATUS_CONFIRMED,
-            attendee: Int = CalendarContract.Attendees.ATTENDEE_STATUS_ACCEPTED
+            attendee: Int = CalendarContract.Attendees.ATTENDEE_STATUS_ACCEPTED,
+            availability: Int = CalendarContract.Events.AVAILABILITY_BUSY
         ) {
             val id = nextId++
             instances += mapOf(
@@ -398,7 +399,8 @@ class FakeCalendar : ContentProvider() {
                 CalendarContract.Instances.DISPLAY_COLOR to 0x0B8043,
                 CalendarContract.Instances.SELF_ATTENDEE_STATUS to attendee,
                 CalendarContract.Instances.STATUS to status,
-                CalendarContract.Instances.VISIBLE to 1
+                CalendarContract.Instances.VISIBLE to 1,
+                CalendarContract.Instances.AVAILABILITY to availability
             )
         }
     }

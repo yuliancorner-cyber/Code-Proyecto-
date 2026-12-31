@@ -16,6 +16,7 @@ object Notifications {
     const val CHANNEL_CHECKINS = "checkins"
     const val CHANNEL_WAKE = "wake"
     const val CHANNEL_VOICE = "voice"
+    const val CHANNEL_CATCH_UP = "catchup"
 
     /** Id fijo de la notificacion de la alarma (solo hay una a la vez). */
     const val ID_ALARM = 1
@@ -26,6 +27,7 @@ object Notifications {
     const val ID_VOICE_REPLY = 6
     const val ID_VOICE_WINDOW = 7
     const val ID_WAKE_BLOCKED = 8
+    const val ID_CATCH_UP = 9
 
     /** Color de acento de las notificaciones (cian). */
     const val ACCENT = 0xFF00E5FF.toInt()
@@ -97,6 +99,16 @@ object Notifications {
             lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
         }
         manager.createNotificationChannel(voice)
+
+        // "Catch up": al terminar un evento, quien te escribio mientras tanto.
+        val catchUp = NotificationChannel(
+            CHANNEL_CATCH_UP,
+            context.getString(R.string.channel_catchup),
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = context.getString(R.string.channel_catchup_desc)
+        }
+        manager.createNotificationChannel(catchUp)
     }
 
     fun enabled(context: Context): Boolean =

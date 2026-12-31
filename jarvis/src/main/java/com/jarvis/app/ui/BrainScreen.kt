@@ -51,6 +51,7 @@ import com.jarvis.app.data.AppGraph
 import com.jarvis.app.data.InboxItem
 import com.jarvis.app.data.Note
 import com.jarvis.app.data.Task
+import com.jarvis.app.logic.CatchUpLogic
 import com.jarvis.app.logic.InboxConversation
 import com.jarvis.app.logic.InboxLogic
 import com.jarvis.app.logic.NoteCategory
@@ -90,7 +91,9 @@ fun BrainScreen(
     inbox: List<InboxItem> = emptyList(),
     inboxEnabled: Boolean = false,
     onOpenThread: (pkg: String, conversation: String) -> Unit = { _, _ -> },
-    onSetupInbox: () -> Unit = {}
+    onSetupInbox: () -> Unit = {},
+    /** "Catch up": responder uno por uno a los chats que esperan. */
+    onCatchUp: () -> Unit = {}
 ) {
     // Dos vistas: notas (bandeja + PARA) o proyectos.
     var showProjects by rememberSaveable { mutableStateOf(false) }
@@ -120,6 +123,10 @@ fun BrainScreen(
         }
     }
     val nowMillis = remember(inbox) { System.currentTimeMillis() }
+    // Chats que esperan tu respuesta (ultimo dia).
+    val waitingChats = remember(inbox, inboxEnabled) {
+        if (!inboxEnabled) 0 else CatchUpLogic.waiting(inbox, nowMillis - CatchUpLogic.RECENT_MS).size
+    }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -234,6 +241,10 @@ fun BrainScreen(
                 item(key = "projects") {
                     ProjectsList(data = data, today = today, onOpenProject = onOpenProject)
                 }
+            }
+
+            if (!showProjects && inInbox && waitingChats > 0 && query.isBlank() && source != SOURCE_NOTES) {
+                item(key = "catch-up") { CatchUpBanner(waitingChats, onCatchUp) }
             }
 
             if (!showProjects && inInbox && !inboxEnabled && conversations.isEmpty()) {

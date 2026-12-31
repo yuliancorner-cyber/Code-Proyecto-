@@ -183,6 +183,8 @@ object InboxStore {
             val added = AppGraph.inbox.insertAll(items).count { it > 0 }
             savedSincePrune += added
             if (savedSincePrune >= 100) prune(context)
+            // Si estas en un evento del calendario, avisar al terminar quien escribio.
+            if (added > 0) CatchUp.onMessage(context, raw.pkg)
             added
         } catch (e: Exception) {
             Log.w(TAG, "Could not save messages", e)

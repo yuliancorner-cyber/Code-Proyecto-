@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.jarvis.app.logic.City
 import com.jarvis.app.logic.Days
+import com.jarvis.app.logic.QuickReplies
 import com.jarvis.app.logic.VoicePicker
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -88,7 +89,16 @@ data class Settings(
     /** Dias que se guardan los mensajes. */
     val inboxKeepDays: Int = 30,
     /** La IA puede leer los mensajes (apagado: son mensajes de otras personas). */
-    val aiShareInbox: Boolean = false
+    val aiShareInbox: Boolean = false,
+
+    // Respuestas (v0.9): frases que se ponen en la respuesta con un toque.
+    val quickReplies: List<String> = QuickReplies.DEFAULTS,
+    /** Mientras estas en un evento del calendario ({time} = cuando termina). */
+    val busyReply: String = QuickReplies.DEFAULT_BUSY,
+    /** Lista en "Catch up" para quien te escribio mientras estabas ocupado. */
+    val afterBusyReply: String = QuickReplies.DEFAULT_AFTER,
+    /** Al terminar un evento del calendario, avisar quien te escribio. */
+    val catchUpEnabled: Boolean = true
 ) {
     companion object {
         const val VOICE_SPANISH = "es-CO"
@@ -198,7 +208,11 @@ class SettingsStore(context: Context) {
             inboxOn = words(prefs.getString("inboxOn", "")),
             inboxOff = words(prefs.getString("inboxOff", "")),
             inboxKeepDays = prefs.getInt("inboxKeepDays", d.inboxKeepDays),
-            aiShareInbox = prefs.getBoolean("aiShareInbox", d.aiShareInbox)
+            aiShareInbox = prefs.getBoolean("aiShareInbox", d.aiShareInbox),
+            quickReplies = QuickReplies.decode(prefs.getString("quickReplies", null)) ?: d.quickReplies,
+            busyReply = prefs.getString("busyReply", d.busyReply) ?: d.busyReply,
+            afterBusyReply = prefs.getString("afterBusyReply", d.afterBusyReply) ?: d.afterBusyReply,
+            catchUpEnabled = prefs.getBoolean("catchUpEnabled", d.catchUpEnabled)
         )
     }
 
@@ -248,6 +262,10 @@ class SettingsStore(context: Context) {
             .putString("inboxOff", s.inboxOff.sorted().joinToString(","))
             .putInt("inboxKeepDays", s.inboxKeepDays)
             .putBoolean("aiShareInbox", s.aiShareInbox)
+            .putString("quickReplies", QuickReplies.encode(s.quickReplies))
+            .putString("busyReply", s.busyReply)
+            .putString("afterBusyReply", s.afterBusyReply)
+            .putBoolean("catchUpEnabled", s.catchUpEnabled)
             .apply()
     }
 

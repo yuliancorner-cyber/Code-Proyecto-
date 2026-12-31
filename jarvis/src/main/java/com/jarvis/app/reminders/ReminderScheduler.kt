@@ -35,6 +35,8 @@ object ReminderScheduler {
     const val KIND_ROUTINE = CheckInLogic.KIND_ROUTINE
     /** Las rondas fijas de la v0.8 (12:00, 5:00 PM, 9:00 PM): ya no se usan. */
     const val KIND_CHECKIN = "checkin"
+    /** "Catch up": al terminar un evento del calendario en el que te escribieron. */
+    const val KIND_CATCH_UP = "catchup"
 
     private const val PREFS = "reminders"
     private const val KEY_SCHEDULED = "scheduled"
@@ -84,6 +86,9 @@ object ReminderScheduler {
                     }
                 }
             }
+
+            // "Catch up": un solo aviso pendiente como mucho.
+            com.jarvis.app.inbox.CatchUp.alarmAt(app)?.let { wanted["$KIND_CATCH_UP/1"] = it }
 
             val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val previous = prefs.getStringSet(KEY_SCHEDULED, emptySet()) ?: emptySet()

@@ -102,44 +102,64 @@ object Assistant {
         val name = settings.userName
         val extra = connectors(context, settings, question, now)
 
-        val (raw, source) = when (AiEngine.of(settings.aiEngine)) {
-            AiEngine.LOCAL -> {
-                val dataText = AiContext.build(
-                    data, settings.aboutMe, settings.aiScope, now, AiContext.LOCAL_BUDGET,
-                    calendar = extra.calendar, messages = extra.messages, messagesFirst = extra.aboutMessages
-                )
-                val system = AiContext.systemPrompt(dataText, now, name, spoken, canAddEvents = extra.canAddEvents)
-                val file = ModelFiles.file(context, settings.aiLocalModel)
-                    ?: throw AiException("Choose an AI model in Settings › AI.")
-                val text = lock.withLock {
-                    releaseJob?.cancel()
-                    try {
-                        engineFor(file, ModelFiles.dir(context)).ask(system, question, history.takeLast(4))
-                    } finally {
-                        scheduleRelease()
-                    }
-                }
-                text to sourceLabel(settings)
-            }
-
-            AiEngine.CLOUD -> {
-                val dataText = AiContext.build(
-                    data, settings.aboutMe, settings.aiScope, now, AiContext.CLOUD_BUDGET,
-                    calendar = extra.calendar, messages = extra.messages, messagesFirst = extra.aboutMessages
-                )
-                val system = AiContext.systemPrompt(dataText, now, name, spoken, canAddEvents = extra.canAddEvents)
-                val messages = buildList {
-                    add(ChatMessage("system", system))
-                    addAll(history.takeLast(8))
-                    add(ChatMessage("user", question))
-                }
-                askCloud(settings, messages)
-            }
-
-            AiEngine.OFF -> throw AiException("The AI is off. Turn it on in Settings › AI.")
-        }
+        val engine = AiEngine.of(settings.aiEngine)
+        val dataText = AiContext.build(
+            data, settings.aboutMe, settings.aiScope, now,
+            if (engine == AiEngine.LOCAL) AiContext.LOCAL_BUDGET else AiContext.CLOUD_BUDGET,
+            calendar = extra.calendar, messages = extra.messages, messagesFirst = extra.aboutMessages
+        )
+        val system = AiContext.systemPrompt(dataText, now, name, spoken, canAddEvents = extra.canAddEvents)
+        val (raw, source) = complete(context, settings, system, question, history)
         val parsed = AiActions.parse(raw)
         AiReply(parsed.text, source, parsed.actions)
+    }
+
+    /**
+     * Texto con instrucciones propias, SIN tus datos ni acciones: p. ej.
+     * redactar una respuesta a un chat (ver ReplyDrafts). Devuelve el texto y
+     * quien respondio.
+     * @throws AiException con un mensaje listo para mostrar.
+     */
+    suspend fun write(system: String, prompt: String): AiReply = withContext(Dispatchers.IO) {
+        val context = AppGraph.appContext
+        val settings = AppGraph.settings.value
+        missingSetup(context, settings, AppGraph.secrets)?.let { throw AiException(it) }
+        val (text, source) = complete(context, settings, system, prompt, emptyList())
+        AiReply(text, source)
+    }
+
+    /** Pregunta al motor elegido (el del celular o la nube). */
+    private suspend fun complete(
+        context: Context,
+        settings: Settings,
+        system: String,
+        question: String,
+        history: List<ChatMessage>
+    ): Pair<String, String> = when (AiEngine.of(settings.aiEngine)) {
+        AiEngine.LOCAL -> {
+            val file = ModelFiles.file(context, settings.aiLocalModel)
+                ?: throw AiException("Choose an AI model in Settings › AI.")
+            val text = lock.withLock {
+                releaseJob?.cancel()
+                try {
+                    engineFor(file, ModelFiles.dir(context)).ask(system, question, history.takeLast(4))
+                } finally {
+                    scheduleRelease()
+                }
+            }
+            text to sourceLabel(settings)
+        }
+
+        AiEngine.CLOUD -> {
+            val messages = buildList {
+                add(ChatMessage("system", system))
+                addAll(history.takeLast(8))
+                add(ChatMessage("user", question))
+            }
+            askCloud(settings, messages)
+        }
+
+        AiEngine.OFF -> throw AiException("The AI is off. Turn it on in Settings › AI.")
     }
 
     /** Lo que aportan los conectores a la pregunta (calendario y mensajes). */

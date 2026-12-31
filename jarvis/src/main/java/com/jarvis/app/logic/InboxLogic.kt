@@ -7,8 +7,11 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 
-/** Una app conocida: su nombre y un color para la etiqueta en Brain › Inbox. */
-data class KnownApp(val pkg: String, val name: String, val color: Long)
+/**
+ * Una app conocida: su nombre, un color para la etiqueta en Brain › Inbox y si
+ * es de chat (las de correo no salen en "Catch up").
+ */
+data class KnownApp(val pkg: String, val name: String, val color: Long, val chat: Boolean = true)
 
 /**
  * Las apps de mensajes y correo mas comunes. Estas se guardan en la bandeja
@@ -20,10 +23,10 @@ object InboxApps {
     val KNOWN: List<KnownApp> = listOf(
         KnownApp("com.whatsapp", "WhatsApp", 0xFF25D366),
         KnownApp("com.whatsapp.w4b", "WhatsApp Business", 0xFF25D366),
-        KnownApp("com.google.android.gm", "Gmail", 0xFFEA4335),
+        KnownApp("com.google.android.gm", "Gmail", 0xFFEA4335, chat = false),
         KnownApp("org.telegram.messenger", "Telegram", 0xFF2AABEE),
         KnownApp("org.thunderdog.challegram", "Telegram X", 0xFF2AABEE),
-        KnownApp("com.microsoft.office.outlook", "Outlook", 0xFF1A73E8),
+        KnownApp("com.microsoft.office.outlook", "Outlook", 0xFF1A73E8, chat = false),
         KnownApp("com.microsoft.teams", "Teams", 0xFF7B83EB),
         KnownApp("com.Slack", "Slack", 0xFFE01E5A),
         KnownApp("com.google.android.apps.dynamite", "Google Chat", 0xFF34A853),
@@ -39,6 +42,9 @@ object InboxApps {
     private val byPkg = KNOWN.associateBy { it.pkg }
 
     fun known(pkg: String): KnownApp? = byPkg[pkg]
+
+    /** Una app de chat conocida (WhatsApp, Telegram...): no correos, bancos ni tiendas. */
+    fun isChat(pkg: String): Boolean = byPkg[pkg]?.chat == true
 
     /** Nunca se guardan: el propio JARVIS y las notificaciones del sistema. */
     private val NEVER = setOf("android", "com.android.systemui", "com.android.phone", "com.miui.securitycenter")

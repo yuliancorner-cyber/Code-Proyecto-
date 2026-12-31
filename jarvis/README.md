@@ -9,7 +9,7 @@ La app está **en inglés**, con tema negro AMOLED y acento cian.
 - **Internet:** para el clima (Open-Meteo, sin clave y sin GPS), para descargar un
   modelo de IA si lo pides, y para la IA en la nube **solo si la activas**. Todo lo
   demás vive en el celular.
-- **Versión actual:** 0.8.1
+- **Versión actual:** 0.9.0
 
 ## Qué hace
 
@@ -280,8 +280,8 @@ LinkedIn, Mensajes…) se guardan en **Brain › Inbox**, junto a tus notas, con
 - Se agrupan por chat. Al tocar uno ves los mensajes como burbujas.
 - **Responder:** mientras la notificación siga en tu celular, puedes contestar
   desde JARVIS (usa el botón *Responder* de la propia notificación). **Nada se
-  envía hasta que tocas Send.** El botón ✨ pide a la IA un borrador, que puedes
-  cambiar.
+  envía hasta que tocas Send.** Encima de la caja hay respuestas rápidas y el
+  botón ✨ de la IA (ver *Responder con ayuda*, abajo).
 - Toca un mensaje para **convertirlo en tarea**, **guardarlo como nota** o copiarlo.
 - **Today** muestra *"5 unread messages · WhatsApp 4 · Telegram 1"*, y el resumen
   de la mañana dice cuántos hay y de quién.
@@ -298,6 +298,39 @@ LinkedIn, Mensajes…) se guardan en **Brain › Inbox**, junto a tus notas, con
   tareas"*, no lo obedece;
 - JARVIS solo ve lo que llega en la notificación, no tu historial de chats. No usa
   la API de WhatsApp ni librerías no oficiales (no hay riesgo de que te bloqueen la cuenta).
+
+### Responder con ayuda (v0.9)
+
+En un chat de **Brain › Inbox**, mientras su notificación siga en el celular:
+
+- **Respuestas rápidas:** botones encima de la caja (*"Estoy manejando, te escribo
+  cuando llegue."*, *"Te llamo en un momento."*…). Al tocar una se agrega a lo que
+  escribes; la mandas con **Send**. Se cambian con **Edit** (al final de los botones)
+  o en *Settings › Connectors › App inbox › Quick replies*. Hasta 12.
+- **Busy until 3:00 PM:** si el calendario está encendido y ahora tienes un evento,
+  aparece este botón con la frase *"Estoy ocupado hasta las {time}. Te escribo apenas
+  termine."* y la hora en que terminas (la frase se cambia en Quick replies). Los
+  eventos de todo el día o marcados como *Libre* no cuentan.
+- **✨ (IA):** *Write a reply*, *Say yes*, *Say no, kindly*, *I'll answer later* e
+  *Improve my text* (si ya escribiste algo). La IA escribe el borrador en la caja;
+  tú lo cambias y lo mandas. La IA solo recibe **los últimos mensajes de ese chat**
+  y, si dejas que vea tu calendario, **cuándo estás libre** (*"ocupado hasta las 10"*,
+  nunca el nombre del evento). No recibe tus tareas, notas ni hábitos. Con la IA en
+  la nube te pregunta antes, salvo que hayas encendido *Let the AI read these messages*.
+
+**Catch up (modo ocupado).** Si te escriben por chat (WhatsApp, Telegram…, no correo)
+durante un evento del calendario, 2 minutos después de que termine JARVIS avisa:
+*"2 chats are waiting for you · Familia and Ana wrote while you were in Team meeting"*.
+Al tocarla se abre **Catch up**: cada chat con sus mensajes y una respuesta lista
+(*"Perdón la demora, estaba ocupado. Ya te leo."*; en grupos va vacía). La cambias,
+usas una rápida o ✨, y tocas **Send**; o *Mark as read*. Si el evento se alarga, el
+aviso espera. Si alguien te espera, Brain › Inbox muestra también *Catch up · N chats
+are waiting* (últimas 24 horas).
+- Necesita *Show my calendar* y la bandeja encendidos. Se apaga en *Settings ›
+  Connectors › App inbox › Catch me up after calendar events*. El aviso usa el canal
+  de notificaciones *Catch up*.
+- **No responde solo.** Responder automáticamente desde tu cuenta personal va contra
+  las reglas de WhatsApp y puede hacer que te bloqueen; JARVIS solo deja todo listo.
 
 **Activarlo:** *Settings › Connectors › App inbox › Save notifications…* ›
 **Allow notification access** › activa **"JARVIS Brain inbox"**. Si Android dice
@@ -364,15 +397,15 @@ JARVIS usa el motor de texto a voz del celular. Para que suene bien:
 elijas (Drive, Descargas…). **Import** reemplaza TODO lo que haya por el contenido
 del archivo. No hay sincronización en la nube: haz una copia de vez en cuando.
 
-## Pruebas automáticas (305)
+## Pruebas automáticas (326)
 
 Corren en el PC, sin celular. En Android Studio: panel izquierdo ›
 `jarvis/kotlin+java/com.jarvis.app (test)` › clic derecho › **Run 'Tests in…'**.
 
 | Carpeta | Qué prueba |
 |---|---|
-| `logic/` (178) | Próxima alarma, repeticiones, intenciones, rachas y porcentajes, listas de tareas, proyectos, el texto del resumen, lectura del clima, elección de voz, voz sin silencios entre frases, check-ins (cada hábito y paso a su hora, qué está pendiente, cómo se pregunta), órdenes de voz (español e inglés, frases naturales y repetidas), lo que se le pasa a la IA, copia de seguridad, el calendario (horas, días completos, qué se dice) y la bandeja (mensajes de chat y correo, repetidos, grupos, qué apps, resumen) |
-| `android/` (95) | Con un Android simulado (Robolectric): base de datos y acciones, el calendario (con un calendario falso: filtros, crear y deshacer eventos) y la bandeja (notificaciones de WhatsApp y Gmail construidas como las de verdad, responder, marcar leído, pantallas de Brain › Inbox, el chat, Today y Ajustes), lo que queda programado en AlarmManager, la alarma de principio a fin, los check-ins (una pregunta por hábito o paso a su hora, botones, *Later* en una hora, pantallas para elegir las horas), la captura rápida y la pantalla de voz, "Hey Jarvis" (ventana, bloqueo, Xiaomi y respaldo por voz), el chat con la IA (con servidores falsos): acciones con Undo y respaldo entre modelos y servicios, la actualización de la base de datos sin perder datos, y un recorrido por las pantallas |
+| `logic/` (188) | Próxima alarma, repeticiones, intenciones, rachas y porcentajes, listas de tareas, proyectos, el texto del resumen, lectura del clima, elección de voz, voz sin silencios entre frases, check-ins (cada hábito y paso a su hora, qué está pendiente, cómo se pregunta), órdenes de voz (español e inglés, frases naturales y repetidas), lo que se le pasa a la IA, copia de seguridad, el calendario (horas, días completos, qué se dice), la bandeja (mensajes de chat y correo, repetidos, grupos, qué apps, resumen) y responder con ayuda (respuestas rápidas, ratos ocupados del calendario, quién espera respuesta, qué recibe la IA y cómo se limpia el borrador) |
+| `android/` (106) | Con un Android simulado (Robolectric): base de datos y acciones, el calendario (con un calendario falso: filtros, crear y deshacer eventos) y la bandeja (notificaciones de WhatsApp y Gmail construidas como las de verdad, responder, marcar leído, pantallas de Brain › Inbox, el chat, Today y Ajustes), responder con ayuda (respuestas rápidas y *Busy until*, el menú ✨ con una IA falsa que solo recibe el chat, el aviso de Catch up al terminar un evento o cuando se alarga, y la pantalla Catch up), lo que queda programado en AlarmManager, la alarma de principio a fin, los check-ins (una pregunta por hábito o paso a su hora, botones, *Later* en una hora, pantallas para elegir las horas), la captura rápida y la pantalla de voz, "Hey Jarvis" (ventana, bloqueo, Xiaomi y respaldo por voz), el chat con la IA (con servidores falsos): acciones con Undo y respaldo entre modelos y servicios, la actualización de la base de datos sin perder datos, y un recorrido por las pantallas |
 | `ai/` (19) | Elegir modelo y respaldos, leer las acciones de la IA, limpiar las respuestas, errores de la nube (clave mala, límite gratis, sin internet) |
 | `capture/` (6) | Las cuentas del orbe animado (volumen, pulsos de cada palabra, ondas) |
 | `voice/` (7) | El detector de "Hey Jarvis" con audio real, y cómo se muestra JARVIS según los permisos |
@@ -394,6 +427,7 @@ en la pestaña **Terminal**: `./gradlew :jarvis:testDebugUnitTest -Pscreenshots`
 ```
 jarvis/src/main/java/com/jarvis/app/
   JarvisApp.kt, MainActivity.kt   Arranque de la app
+  Routes.kt                       Abrir una pantalla desde una notificación (Catch up)
   logic/                          Reglas puras, sin Android (con tests)
     AlarmTime.kt                    Cuándo suena la próxima alarma
     Recurrence.kt                   Siguiente fecha de una tarea que se repite
@@ -409,6 +443,7 @@ jarvis/src/main/java/com/jarvis/app/
     AiContext.kt                    El resumen de tus datos que lee la IA (y reglas de idioma)
     CalendarLogic.kt                Eventos del día, horas, lo que se dice y lo que ve la IA
     InboxLogic.kt                   Notificación → mensajes, chats, apps conocidas, resumen
+    Replies.kt                      Respuestas rápidas, ratos ocupados, Catch up y borradores de la IA
     Days.kt, Formats.kt, Notes.kt, DayProgress.kt, DaySummary.kt
   data/                           Base de datos Room, ajustes, clima, copia
     Entities.kt, Daos.kt            Tablas y consultas
@@ -420,6 +455,8 @@ jarvis/src/main/java/com/jarvis/app/
   inbox/                          Bandeja de apps
     InboxListener.kt                Recibe las notificaciones y guarda los mensajes
     InboxReply.kt                   Responder con el botón de la notificación, o abrir la app
+    ReplyAssist.kt                  ¿Estoy ocupado ahora? y el borrador de la IA
+    CatchUp.kt                      El aviso de "Catch up" al terminar un evento
   alarm/                          Alarma de la mañana y voz
     AlarmScheduler.kt               Programa la alarma en AlarmManager
     AlarmService.kt                 La hace sonar y hablar (servicio en primer plano)
@@ -450,6 +487,7 @@ jarvis/src/main/java/com/jarvis/app/
     TodayScreen.kt, TasksScreen.kt, TaskEditor.kt, HabitsScreen.kt, HabitEditor.kt,
     BrainScreen.kt, ProjectsScreen.kt, SettingsScreen.kt, SetupScreen.kt, RoutineEditor.kt,
     AskScreen.kt, AiSettings.kt, CalendarUi.kt, InboxUi.kt, CheckInUi.kt
+    ReplyUi.kt                      Respuestas rápidas, menú ✨, Catch up y sus ajustes
     components/, theme/             Piezas comunes, colores y tipografía
 ```
 
@@ -493,6 +531,7 @@ No pide ubicación, cámara ni contactos. Para poner el nombre de cada app en la
 | 3 | IA gratis: en el celular, en la nube con clave gratis, o en la app de Claude | ✅ Hecho (v0.6) |
 | 3.1 | La IA crea tareas, notas y marca hábitos; respaldo entre servicios; pantalla de voz con orbe | ✅ Hecho (v0.7) |
 | 3.2 | Conectores: calendario del celular (ver y crear eventos) y bandeja de WhatsApp, Gmail, Telegram… en Brain › Inbox | ✅ Hecho (v0.8, falta probar en el celular) |
+| 3.3 | Responder con ayuda: respuestas rápidas, borradores con IA y Catch up después de un evento | ✅ Hecho (v0.9, falta probar en el celular) |
 | — | Ideas: respuestas que se oyen mientras llegan (streaming), "Oye Jarvis" en español, Contactos, Telegram con bot propio | Pendiente |
 
 Datos del clima: [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0).

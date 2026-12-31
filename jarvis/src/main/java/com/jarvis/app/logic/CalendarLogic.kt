@@ -20,7 +20,9 @@ data class CalEvent(
     val allDay: Boolean,
     val location: String = "",
     val calendar: String = "",
-    val color: Int = 0
+    val color: Int = 0,
+    /** Te ocupa (en el calendario no esta marcado como "Libre"). */
+    val busy: Boolean = true
 )
 
 /** Un calendario del celular ("Personal", "Trabajo", "Festivos en Colombia"). */

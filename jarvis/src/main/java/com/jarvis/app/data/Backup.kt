@@ -2,6 +2,7 @@ package com.jarvis.app.data
 
 import com.jarvis.app.logic.CheckInLogic
 import com.jarvis.app.logic.ProjectLogic
+import com.jarvis.app.logic.QuickReplies
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -142,6 +143,11 @@ object BackupCodec {
         .put("inboxOff", JSONArray(s.inboxOff.sorted()))
         .put("inboxKeepDays", s.inboxKeepDays)
         .put("aiShareInbox", s.aiShareInbox)
+        // Tus respuestas rapidas si (son tuyas).
+        .put("quickReplies", JSONArray(s.quickReplies))
+        .put("busyReply", s.busyReply)
+        .put("afterBusyReply", s.afterBusyReply)
+        .put("catchUpEnabled", s.catchUpEnabled)
 
     private fun strings(o: JSONObject, key: String): Set<String> =
         o.optJSONArray(key)?.let { arr -> (0 until arr.length()).map { arr.optString(it).trim() }.filter { it.isNotEmpty() }.toSet() }
@@ -190,7 +196,13 @@ object BackupCodec {
             inboxOn = strings(o, "inboxOn"),
             inboxOff = strings(o, "inboxOff"),
             inboxKeepDays = o.optInt("inboxKeepDays", d.inboxKeepDays).coerceIn(1, 365),
-            aiShareInbox = o.optBoolean("aiShareInbox", d.aiShareInbox)
+            aiShareInbox = o.optBoolean("aiShareInbox", d.aiShareInbox),
+            quickReplies = o.optJSONArray("quickReplies")?.let { arr ->
+                QuickReplies.normalize((0 until arr.length()).map { arr.optString(it) })
+            } ?: d.quickReplies,
+            busyReply = o.optString("busyReply", d.busyReply).ifBlank { d.busyReply },
+            afterBusyReply = o.optString("afterBusyReply", d.afterBusyReply).ifBlank { d.afterBusyReply },
+            catchUpEnabled = o.optBoolean("catchUpEnabled", d.catchUpEnabled)
         )
     }
 

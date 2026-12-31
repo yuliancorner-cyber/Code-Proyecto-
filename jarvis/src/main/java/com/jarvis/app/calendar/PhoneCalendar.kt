@@ -111,7 +111,8 @@ object PhoneCalendar {
             CalendarContract.Instances.DISPLAY_COLOR,
             CalendarContract.Instances.SELF_ATTENDEE_STATUS,
             CalendarContract.Instances.STATUS,
-            CalendarContract.Instances.VISIBLE
+            CalendarContract.Instances.VISIBLE,
+            CalendarContract.Instances.AVAILABILITY
         )
         val out = mutableListOf<CalEvent>()
         try {
@@ -131,7 +132,8 @@ object PhoneCalendar {
                         allDay = allDay,
                         location = c.getString(5).orEmpty(),
                         calendar = c.getString(8).orEmpty(),
-                        color = if (c.isNull(9)) 0 else c.getInt(9)
+                        color = if (c.isNull(9)) 0 else c.getInt(9),
+                        busy = c.isNull(13) || c.getInt(13) != CalendarContract.Events.AVAILABILITY_FREE
                     )
                 }
             }

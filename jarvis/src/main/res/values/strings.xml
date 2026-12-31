@@ -10,6 +10,8 @@
     <string name="channel_reminders_desc">Task and habit reminders</string>
     <string name="channel_checkins">Check-ins</string>
     <string name="channel_checkins_desc">JARVIS asks about each habit and routine step at its own time</string>
+    <string name="channel_catchup">Catch up</string>
+    <string name="channel_catchup_desc">After a calendar event, who wrote to you while you were busy</string>
     <string name="channel_wake">Hey Jarvis</string>
     <string name="channel_wake_desc">Shown while JARVIS listens for “Hey Jarvis”</string>
     <string name="channel_voice">Talk to JARVIS</string>

@@ -1,5 +1,6 @@
 package com.jarvis.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -23,11 +24,18 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(transparent)
         )
 
+        Routes.handle(intent)
         setContent {
             JarvisTheme {
                 JarvisRoot()
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        Routes.handle(intent)
     }
 
     override fun onResume() {
